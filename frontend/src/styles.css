@@ -835,3 +835,8 @@ tr[data-kb] td, tr[data-kb] th { background: transparent; }
 .use-drive { display: grid; justify-items: start; gap: var(--space-xs); margin-top: var(--space-sm); padding: var(--space-sm) var(--space-md); border: 1px solid var(--color-review); }
 .use-drive p { margin: 0; max-width: 60ch; font-size: var(--text-sm); }
 .use-drive.compact { padding: var(--space-xs) var(--space-sm); }
+
+/* Quick picks under "Folders to scan" */
+.quick { display: grid; gap: var(--space-md); min-width: 0; }
+.quick h3 { font-size: var(--text-sm, 0.875rem); margin: 0 0 var(--space-3xs); }
+.quick .rows { gap: var(--space-3xs); }

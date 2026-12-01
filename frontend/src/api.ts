@@ -39,7 +39,7 @@ export function eta(job: Job): string {
 }
 export interface Settings {
   sources: string[]; destinations: string[]; excludes: string[]; max_size_mb: number; versions: number; compress: boolean;
-  schedule: { enabled: boolean; time: string; days: number[] }; auto_scan_minutes: number; webhook: string; whole_pc: boolean; scan_roots: string[]; skip_junk: boolean; new_files: "review" | "include"; junk_list: string[]; pc_name: string; new_drives?: { path: string; name: string }[]; data_dir: string; auth_required: boolean; update_check: boolean; deep_check: boolean; reuse_drive_copies: boolean; keep_versions: number; alert_low_space_pct: number; alert_stale_days: number;
+  schedule: { enabled: boolean; time: string; days: number[] }; auto_scan_minutes: number; webhook: string; whole_pc: boolean; scan_roots: string[]; skip_junk: boolean; new_files: "review" | "include"; junk_list: string[]; rule_presets: { key: string; label: string; desc: string; rules: string[] }[]; pc_name: string; new_drives?: { path: string; name: string }[]; data_dir: string; auth_required: boolean; update_check: boolean; deep_check: boolean; reuse_drive_copies: boolean; keep_versions: number; alert_low_space_pct: number; alert_stale_days: number;
 }
 export interface UpdateInfo { enabled: boolean; current: string; latest: string; available: boolean; can_install: boolean; page: string; notes: string; error: string }
 export interface LogRow { at: string; level: "info" | "warn" | "error"; action: string; message: string }

@@ -176,11 +176,12 @@ export default function App() {
   }, [tab, auth]);
 
   const busy = job.state === "running";
+  const locked = busy || updating;                 // no new scan or backup while an update is being installed
   const start = async (path: string) => { setMsg(""); try { await api(path, "POST"); await pollJob(); } catch (e) { setMsg("Error: " + (e as Error).message); } };
   const onJob = async () => { setMsg(""); await pollJob(); };
   live.current = {
-    backup: () => { if (!busy && stats?.files) void start("/api/backup"); },
-    scan: () => { if (!busy) void start("/api/scan"); },
+    backup: () => { if (!locked && stats?.files) void start("/api/backup"); },
+    scan: () => { if (!locked) void start("/api/scan"); },
     theme: () => appearance.setTheme(appearance.mode === "light" ? "dark" : "light"),
     refresh: () => { void loadStats(); setTick(t => t + 1); },
   };
@@ -275,8 +276,8 @@ export default function App() {
               <button aria-label={appearance.mode === "light" ? "Switch to dark mode" : "Switch to light mode"} title={appearance.mode === "light" ? "Dark mode (t)" : "Light mode (t)"} onClick={() => appearance.setTheme(appearance.mode === "light" ? "dark" : "light")}><Icon name={appearance.mode === "light" ? "moon" : "sun"} /></button>
               <button aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={openShortcuts}><Icon name="keyboard" /></button>
               {busy && <button onClick={() => api("/api/job/cancel", "POST").catch(e => setMsg("Error: " + (e as Error).message))}><Icon name="cancel" /><span className="hide-sm">Cancel</span></button>}
-              <button aria-label="Scan files" title="Scan files (Ctrl+Shift+S)" onClick={() => start("/api/scan")} disabled={busy}><Icon name="scan" /><span className="hide-sm">Scan files</span></button>
-              <button className="primary" title="Back up now (Ctrl+Enter)" onClick={() => start("/api/backup")} disabled={busy || !stats?.files}><Icon name="backup" />Back up<span className="hide-sm"> now{stats?.pending_bytes ? ` (${fmt(stats.pending_bytes)})` : ""}</span></button>
+              <button aria-label="Scan files" title="Scan files (Ctrl+Shift+S)" onClick={() => start("/api/scan")} disabled={locked}><Icon name="scan" /><span className="hide-sm">Scan files</span></button>
+              <button className="primary" title="Back up now (Ctrl+Enter)" onClick={() => start("/api/backup")} disabled={locked || !stats?.files}><Icon name="backup" />Back up<span className="hide-sm"> now{stats?.pending_bytes ? ` (${fmt(stats.pending_bytes)})` : ""}</span></button>
             </div>
           </header>
 
