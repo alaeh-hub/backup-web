@@ -1,5 +1,5 @@
 """Desktop launcher for the packaged app (PyInstaller): runs the API on this PC and shows the UI in a native window."""
-import json, os, socket, sys, threading, urllib.request
+import json, os, socket, sys, threading, time, urllib.request, uuid
 from pathlib import Path
 
 if sys.stdout is None or sys.stderr is None:      # windowed build has no console: keep print/logging from crashing
@@ -56,6 +56,18 @@ def version_on(port):
         return None
 
 
+def keep_alive(port):
+    """A window that reuses another process's server pings it, so that process does not stop the server under it."""
+    wid = uuid.uuid4().hex
+    while True:
+        version_on_url = f"http://127.0.0.1:{port}/api/auth/status?window={wid}"
+        try:
+            urllib.request.urlopen(version_on_url, timeout=3).read()
+        except Exception:
+            pass
+        time.sleep(5)
+
+
 def choose_port():
     """(port, start_server). Reuse a running copy only if it is this exact version; an older leftover copy is
     never reused (its window would show the old app), so a free port is taken instead."""
@@ -77,11 +89,15 @@ def main():
         threading.Thread(target=core.scheduler, daemon=True).start()
         server = make_server("127.0.0.1", port, core.app, threaded=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
+    else:
+        threading.Thread(target=keep_alive, args=(port,), daemon=True).start()     # tell the server this window still needs it
     webview.create_window(TITLE, f"http://127.0.0.1:{port}", width=1280, height=820, min_size=(420, 600), confirm_close=False)
     # an update closes the window cleanly (so the exe's wrapper process exits too) before the installer runs
     core.EXIT_HOOK = lambda: [w.destroy() for w in list(webview.windows)]
     webview.start(icon=str(ICON) if ICON.exists() else None)       # blocks until the window is closed
     if server:
+        while core.other_windows_open():              # a second window is still using this server: keep it until that one closes
+            time.sleep(2)
         server.shutdown()
 
 

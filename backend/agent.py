@@ -171,14 +171,33 @@ class Agent:
         real_root = os.path.realpath(root)
         if any(x.lower() in DENY_NAMES for x in Path(real_root).parts):
             return None                                           # the shared folder itself is (inside) a secrets folder, e.g. through a link
-        p = os.path.realpath(os.path.join(real_root, *parts))
+        return self._allowed_real(real_root, os.path.realpath(os.path.join(real_root, *parts)))
+
+    def _allowed_real(self, real_root, p):
+        """`p` (already resolved through links) when it is inside `real_root` and not a secrets or app-data location."""
         nr, np_ = os.path.normcase(real_root), os.path.normcase(p)
         if np_ != nr and not np_.startswith(nr.rstrip(os.sep) + os.sep):
             return None                                           # a link or a trick leading outside the shared folder
+        rest = Path(p).parts[len(Path(real_root).parts):]
+        if any(x.lower() in DENY_NAMES for x in rest):
+            return None                                           # a link inside the folder that leads into .ssh, .aws, ...
         data = os.path.normcase(str(self.folder().parent.resolve()))
         if np_ == data or np_.startswith(data + os.sep):
             return None                                           # never this app's own data (it holds the private key)
         return p
+
+    def entry_allowed(self, label, entry):
+        """False for a directory entry that is a link (or junction) leading somewhere that may not be served."""
+        try:
+            is_link = entry.is_symlink() or getattr(entry, "is_junction", lambda: False)()
+        except OSError:
+            return False
+        if not is_link:
+            return True
+        root = next((r["path"] for r in self.config()["roots"] if r["label"] == label), None)
+        if root is None:
+            return False
+        return self._allowed_real(os.path.realpath(root), os.path.realpath(entry.path)) is not None
 
     # ------------------------------------------------------------ the TLS server
     def _context(self):
@@ -377,7 +396,7 @@ class Agent:
             try:
                 with os.scandir(p) as it:
                     for e in it:
-                        if e.name.lower() in DENY_NAMES:
+                        if e.name.lower() in DENY_NAMES or not agent.entry_allowed(request.args.get("root", ""), e):
                             continue
                         try:
                             st = e.stat()

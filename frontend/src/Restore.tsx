@@ -13,7 +13,7 @@ export function Restore({ onJob }: { onJob: () => void }) {
   const [dests, setDests] = useState<string[]>([]); const [dest0, setDest] = useStored("restore.dest", "");
   const dest = dests.includes(dest0) ? dest0 : dests[0] ?? "";
   const [q, setQ] = useState(""); const [rows, setRows] = useState<FileRow[]>([]); const [total, setTotal] = useState(0); const [more, setMore] = useState(false);
-  const [pick, setPick] = useState<Set<string>>(new Set()); const [target, setTarget] = useStored("restore.target", ""); const [overwrite, setOverwrite] = useStored("restore.overwrite", false);
+  const [pick, setPick] = useState<Set<string>>(new Set()); const [target, setTarget] = useStored("restore.target", ""); const [overwrite, setOverwrite] = useStored("restore.overwrite", false); const [asOf, setAsOf] = useState("");
   const [err, setErr] = useState("");
   const [openV, setOpenV] = useState<string | null>(null); const [vers, setVers] = useState<Record<string, Version[] | "busy">>({});
   useEffect(() => { api<Settings>("/api/settings").then(s => setDests(s.destinations)); }, []);
@@ -22,6 +22,7 @@ export function Restore({ onJob }: { onJob: () => void }) {
     if (!dest) return;
     let stale = false;
     setPick(new Set());                                // a file picked for another drive may not exist on this one
+    setOpenV(null);
     const t = setTimeout(async () => {
       try {
         const p = await page(0);
@@ -40,15 +41,16 @@ export function Restore({ onJob }: { onJob: () => void }) {
   useEffect(() => { api<Settings>("/api/settings").then(s => setKeeps(s.keep_versions > 0)).catch(() => undefined); }, []);
   const flip = (id: string) => setPick(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const go = async (items: { id: string; dest: string; version?: string }[]) => {
-    try { setErr(""); await api("/api/restore", "POST", { items, target, overwrite }); onJob(); } catch (e) { setErr((e as Error).message); }
+    try { setErr(""); await api("/api/restore", "POST", { items, target, overwrite, ...(asOf ? { as_of: asOf } : {}) }); onJob(); } catch (e) { setErr((e as Error).message); }
   };
   const showVersions = async (id: string) => {
     if (openV === id) return setOpenV(null);
     setOpenV(id);
-    if (vers[id] && vers[id] !== "busy") return;
-    setVers(v => ({ ...v, [id]: "busy" }));
-    try { const r = await api<Version[]>(`/api/files/${id}/versions`); setVers(v => ({ ...v, [id]: r.filter(x => x.dest === dest) })); }
-    catch (e) { setErr((e as Error).message); setVers(v => ({ ...v, [id]: [] })); }
+    const key = dest + "|" + id;                       // a drive has its own list: never show another drive's versions
+    if (vers[key] && vers[key] !== "busy") return;
+    setVers(v => ({ ...v, [key]: "busy" }));
+    try { const r = await api<Version[]>(`/api/files/${id}/versions`); setVers(v => ({ ...v, [key]: r.filter(x => x.dest === dest) })); }
+    catch (e) { setErr((e as Error).message); setVers(v => ({ ...v, [key]: [] })); }
   };
   return (
     <Group title="Restore files" lead="Pick the files, choose where to put them, then restore. Existing files are kept unless you turn on overwrite.">
@@ -59,6 +61,12 @@ export function Restore({ onJob }: { onJob: () => void }) {
         <Row wide title="Restore to folder" desc="Leave empty to put files back where they came from.">
           <PathPicker value={target} onChange={setTarget} />
         </Row>
+        {keepsVersions && (
+          <Row title="Restore as it was on" desc="Optional. Each picked file comes back as the copy that was current at the end of that day. An older copy is put next to the file, never over it. A file with no copy that old is reported as failed. Only changes backed up while Keep older versions was on can be found.">
+            <input type="date" aria-label="Restore as it was on" value={asOf} max={new Date().toLocaleDateString("sv")} onChange={e => setAsOf(e.target.value)} />
+            {asOf && <button type="button" onClick={() => setAsOf("")}>Clear</button>}
+          </Row>
+        )}
         <Row title="Overwrite files that already exist" desc="Off keeps the file that is on this PC now.">
           <Switch checked={overwrite} onChange={setOverwrite} label="Overwrite files that already exist" />
         </Row>
@@ -77,9 +85,9 @@ export function Restore({ onJob }: { onJob: () => void }) {
               </div>
               {openV === f.id && (
                 <div className="peer-roots">
-                  {vers[f.id] === "busy" && <p className="sub">Looking on the drive…</p>}
-                  {Array.isArray(vers[f.id]) && !(vers[f.id] as Version[]).length && <p className="sub">No older version of this file is kept on this drive.</p>}
-                  {Array.isArray(vers[f.id]) && (vers[f.id] as Version[]).map(v => (
+                  {vers[dest + "|" + f.id] === "busy" && <p className="sub">Looking on the drive…</p>}
+                  {Array.isArray(vers[dest + "|" + f.id]) && !(vers[dest + "|" + f.id] as Version[]).length && <p className="sub">No older version of this file is kept on this drive.</p>}
+                  {Array.isArray(vers[dest + "|" + f.id]) && (vers[dest + "|" + f.id] as Version[]).map(v => (
                     <Row key={v.version} title={`Version from ${v.at}`} desc={`${fmt(v.size)}. It is put next to where you restore, named “… (version date)”, so nothing is overwritten.`}>
                       <button onClick={() => go([{ id: f.id, dest, version: v.version }])}>Restore this version</button>
                     </Row>
@@ -92,7 +100,7 @@ export function Restore({ onJob }: { onJob: () => void }) {
         {rows.length < total && <div><button onClick={showMore} disabled={more}>{more ? "Loading..." : `Show more (${(total - rows.length).toLocaleString()} more)`}</button></div>}
       </Cluster>
       {err && <p className="err">{err}</p>}
-      <div><button className="primary" disabled={!pick.size || !dest} onClick={() => go([...pick].map(id => ({ id, dest })))}>Restore {pick.size} selected</button></div>
+      <div><button className="primary" disabled={!pick.size || !dest} onClick={() => go([...pick].map(id => ({ id, dest })))}>Restore {pick.size} selected{asOf ? ` as of ${asOf}` : ""}</button></div>
     </Group>
   );
 }

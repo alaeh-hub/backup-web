@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, Settings, UpdateInfo, useStored } from "./api";
 import { Cluster, Group, Panel, Row, Switch } from "./Panel";
 import { PathList } from "./PathList";
+import { QuickPicks } from "./QuickPicks";
 import { UseDrive } from "./UseDrive";
 import { Select, TimeField } from "./Select";
 import { Density, ThemePref, useAppearance } from "./theme";
@@ -18,6 +19,30 @@ function NumField({ value, onCommit, max, label }: { value: number; onCommit: (n
       <input type="number" aria-label={label} min={0} max={max} value={raw} onChange={e => { setRaw(e.target.value); if (e.target.value !== "" && !Number.isNaN(+e.target.value)) onCommit(Math.max(0, +e.target.value)); }} onBlur={() => setRaw(String(value))} />
       <button type="button" aria-label="Decrease" onClick={() => step(-1)}>-</button>
       <button type="button" aria-label="Increase" onClick={() => step(1)}>+</button>
+    </div>
+  );
+}
+
+interface RuleTest { skipped: boolean; rule?: string; origin?: string; matched?: string; inside?: boolean }
+
+/** Type a path and see whether a scan would skip it, and which rule does it. */
+function RuleTester() {
+  const [path, setPath] = useState(""); const [res, setRes] = useState<RuleTest | null>(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true); setErr(""); setRes(null);
+    try { await saves; setRes(await api<RuleTest>("/api/rules/test", "POST", { path })); } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  const why = (r: RuleTest) => r.origin === "size" ? `It is skipped: ${r.rule}.`
+    : `It is skipped by ${r.origin === "built-in" ? "the built-in" : "your"} rule "${r.rule}"${r.inside ? `, because the folder "${r.matched}" is skipped` : ""}.`;
+  return (
+    <div>
+      <form className="row" onSubmit={e => { e.preventDefault(); if (path.trim()) run(); }}>
+        <input aria-label="Path to test" value={path} onChange={e => { setPath(e.target.value); setRes(null); }} placeholder="C:/Users/you/Documents/notes.log" />
+        <button type="submit" disabled={busy || !path.trim()}>Test</button>
+      </form>
+      {err && <p className="err">{err}</p>}
+      {res && <p className={res.skipped ? "warn" : "sub"} role="status">{res.skipped ? why(res) : "A scan would look at this one: no rule skips it."}</p>}
     </div>
   );
 }
@@ -98,6 +123,9 @@ export function SettingsTab({ onSaved, appearance }: { onSaved: () => void; appe
                 <PathList bare title="Folders to scan" hint="" items={s.sources} onChange={v => set({ sources: v })} />
               </Row>
             )}
+            <Row wide title="Quick picks" desc="Places to add, and the folders and files you used most lately (from the last scan).">
+              <QuickPicks sources={s.sources} showAdd={!s.whole_pc} onAdd={p => set({ sources: [...s.sources, p] })} onChanged={onSaved} />
+            </Row>
             <Row title="When new files appear" desc="New files can wait for your decision, or be included straight away.">
               <Select label="When new files appear" value={s.new_files} onChange={v => set({ new_files: v as Settings["new_files"] })} options={[{ value: "review", label: "Hold them for review (recommended)" }, { value: "include", label: "Back them up automatically" }]} />
             </Row>
@@ -128,8 +156,26 @@ export function SettingsTab({ onSaved, appearance }: { onSaved: () => void; appe
             <Row wide title="Built-in junk rules" desc="The names the switch above skips.">
               <details><summary className="sub">Show the {s.junk_list.length} built-in rules</summary><p className="sub">{s.junk_list.join(", ")}</p></details>
             </Row>
+            <Row wide title="Ready-made groups" desc="Click a group to add its rules to the list below, and again to take them out.">
+              <div className="days" role="group" aria-label="Ready-made rule groups">
+                {s.rule_presets.map(p => {
+                  const have = new Set(excl.split("\n").map(x => x.trim().toLowerCase()));
+                  const on = p.rules.every(r => have.has(r.toLowerCase()));
+                  const flip = () => {
+                    const drop = new Set(p.rules.map(r => r.toLowerCase()));
+                    const lines = excl.split("\n").filter(x => x.trim());
+                    const next = (on ? lines.filter(x => !drop.has(x.trim().toLowerCase())) : [...lines, ...p.rules.filter(r => !have.has(r.toLowerCase()))]).join("\n");
+                    setExcl(next); change(s, next);
+                  };
+                  return <label key={p.key} className="chip" title={p.desc}><input type="checkbox" checked={on} onChange={flip} /><span>{p.label}</span></label>;
+                })}
+              </div>
+            </Row>
             <Row wide title="Extra names to skip" desc="One per line. Wildcards are allowed. Start with / to match from the top of a drive.">
               <textarea aria-label="Extra names to skip" rows={5} value={excl} onChange={e => { setExcl(e.target.value); change(s, e.target.value); }} />
+            </Row>
+            <Row wide title="Test a path" desc="Paste the path of a file or folder to see whether a scan would skip it, and which rule decides.">
+              <RuleTester />
             </Row>
             <Row title="Largest file to back up" desc="In megabytes. Bigger files are skipped. 0 means no limit.">
               <NumField label="Largest file in megabytes" value={s.max_size_mb} onCommit={n => set({ max_size_mb: n })} />

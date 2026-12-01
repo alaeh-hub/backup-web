@@ -445,16 +445,18 @@ def is_pending(f, ds):
     return bool(f["selected"]) and not f.get("stale") and status(f, ds) != "backed_up"
 
 
-def hash_stream(fh):
+def hash_stream(fh, cancellable=False):
     h = hashlib.sha256()
     for chunk in iter(lambda: fh.read(1 << 20), b""):
+        if cancellable:
+            cancel_point()                  # Cancel must not wait for one huge file to finish
         h.update(chunk)
     return h.hexdigest()
 
 
-def hash_file(path, gz=False):
+def hash_file(path, gz=False, cancellable=False):
     with (gzip.open(path, "rb") if gz else open(path, "rb")) as fh:
-        return hash_stream(fh)
+        return hash_stream(fh, cancellable)
 
 
 def existing_ancestor(p):
@@ -747,8 +749,12 @@ def version_files(dest, f):
 def archive_version(dest, f, tgt, keep):
     vd = vdir(dest, f)
     vd.mkdir(parents=True, exist_ok=True)
-    ts = datetime.fromtimestamp(tgt.stat().st_mtime).strftime("%Y%m%d-%H%M%S")
-    os.replace(tgt, vd / f"{tgt.name}.{ts}")
+    when = datetime.fromtimestamp(tgt.stat().st_mtime).replace(microsecond=0)
+    dest = vd / f"{tgt.name}.{when:%Y%m%d-%H%M%S}"
+    while dest.exists():                                  # two changes in the same second: never replace the older restore point
+        when += timedelta(seconds=1)
+        dest = vd / f"{tgt.name}.{when:%Y%m%d-%H%M%S}"
+    os.replace(tgt, dest)
     mine = sorted((e for e in vd.iterdir()
                    if e.name.startswith(tgt.name + ".") and TS.fullmatch(e.name[len(tgt.name) + 1:])),
                   key=lambda e: e.name, reverse=True)
@@ -802,6 +808,54 @@ def compile_rules(pats):
 
 def rules():
     return list(SETTINGS["excludes"]) + (JUNK if SETTINGS.get("skip_junk", True) else [])
+
+
+# Ready-made groups for Settings > Rules: each one adds its lines to "Extra names to skip".
+RULE_PRESETS = [
+    {"key": "developer", "label": "Developer build folders", "desc": "dist, build, target, out, .next, .idea, coverage",
+     "rules": ["dist", "build", "target", "out", ".next", ".idea", "coverage", ".pytest_cache", ".mypy_cache"]},
+    {"key": "logs", "label": "Logs and backup leftovers", "desc": "*.log, *.bak, *.old, *.swp, *.dmp",
+     "rules": ["*.log", "*.bak", "*.old", "*.swp", "*.dmp"]},
+    {"key": "installers", "label": "Installers and disk images", "desc": "*.iso, *.msi, *.dmg, *.img",
+     "rules": ["*.iso", "*.msi", "*.dmg", "*.img"]},
+    {"key": "videos", "label": "Videos", "desc": "*.mp4, *.mkv, *.avi, *.mov, *.wmv",
+     "rules": ["*.mp4", "*.mkv", "*.avi", "*.mov", "*.wmv"]},
+    {"key": "downloads", "label": "Downloads folder", "desc": "Users/*/Downloads",
+     "rules": ["Users/*/Downloads"]},
+]
+
+
+def explain_skip(path):
+    """Say whether a scan would skip `path`, and which rule does it. Uses the same matcher as the scan, so the
+    answer is what the scan really does. Rules are checked against every folder name on the way down, because
+    a skipped folder hides everything inside it."""
+    p = os.path.normpath(str(path).strip().strip('"'))
+    _, tail = os.path.splitdrive(p)
+    parts = [x for x in tail.split(os.sep) if x]
+    roots = []                                              # a scan only looks at names below the folder it was given
+    for src in sources():
+        if os.path.splitdrive(p)[0].lower() == os.path.splitdrive(src)[0].lower():
+            r = os.path.relpath(p, src)
+            if r != "." and not r.startswith(".."):
+                roots.append([x for x in r.split(os.sep) if x])
+    if not roots:
+        roots = [parts]                                     # not under a scanned folder: judge it from the top of its drive
+    tiers = [(r, "yours") for r in SETTINGS["excludes"]] + ([(r, "built-in") for r in JUNK] if SETTINGS.get("skip_junk", True) else [])
+    for rule, origin in tiers:
+        m = compile_rules([rule])
+        for chain in roots:
+            for k in range(len(chain)):
+                if m(chain[k].lower(), "/".join(chain[:k + 1]).lower()):
+                    return {"skipped": True, "rule": rule, "origin": origin, "matched": chain[k],
+                            "inside": k < len(chain) - 1}
+    maxb = int(SETTINGS.get("max_size_mb") or 0) * 1048576
+    try:
+        if maxb and os.path.isfile(p) and os.path.getsize(p) > maxb:
+            return {"skipped": True, "rule": f"Largest file to back up ({SETTINGS['max_size_mb']} MB)", "origin": "size",
+                    "matched": parts[-1] if parts else "", "inside": False}
+    except OSError:
+        pass
+    return {"skipped": False}
 
 
 # ---------------------------------------------------------------- other PCs (wireless backup)
@@ -884,7 +938,7 @@ def src_open(f):
 
 def src_hash(f):
     r = f.get("remote")           # the other PC reads its own disk: nothing is sent just to be hashed
-    return rclient(r["pc"]).hash(r["root"], r["rel"]) if r else hash_file(f["path"])
+    return rclient(r["pc"]).hash(r["root"], r["rel"]) if r else hash_file(f["path"], cancellable=True)
 
 
 # ---------------------------------------------------------------- jobs
@@ -895,6 +949,7 @@ class Cancelled(Exception):
 
 JOB = {"state": "idle", "type": "", "message": "", "done": 0, "total": 0, "started": None, "finished": None}
 CANCEL = threading.Event()
+INSTALLING = threading.Event()          # an update is being downloaded/installed: no new job may start (it would be killed)
 
 
 def job_set(**kw):
@@ -904,6 +959,12 @@ def job_set(**kw):
 
 def check_cancel():
     if CANCEL.is_set():
+        raise Cancelled()
+
+
+def cancel_point():
+    """Like check_cancel, for code that can also run outside a job (a stale Cancel flag must not break it)."""
+    if CANCEL.is_set() and JOB["state"] == "running":
         raise Cancelled()
 
 
@@ -923,7 +984,7 @@ def notify(text):
 
 def start_job(kind, fn, *args):
     with LOCK:
-        if JOB["state"] == "running":
+        if JOB["state"] == "running" or INSTALLING.is_set():
             return False
         CANCEL.clear()
         JOB.update(state="running", type=kind, message="Starting...", done=0, total=0,
@@ -1020,6 +1081,7 @@ def scan_job():
             continue
         label = lab.get(src) or "root"
         stack = [(str(root), "")]
+        seen = 0
         while stack:
             check_cancel()
             dp, reld = stack.pop()
@@ -1030,6 +1092,9 @@ def scan_job():
                 continue
             with it:
                 for e in it:
+                    seen += 1
+                    if seen % 1000 == 0:
+                        check_cancel()                 # one huge flat folder must not outlast Cancel
                     name = e.name
                     rel = reld + sep + name if reld else name
                     try:
@@ -1210,6 +1275,7 @@ def copy_hashed(f, part, gz):
     sha = hashlib.sha256()
     with src_open(f) as s, (gzip.open(part, "wb", compresslevel=6) if gz else open(part, "wb")) as o:
         for chunk in iter(lambda: s.read(1 << 20), b""):
+            cancel_point()
             sha.update(chunk)
             o.write(chunk)
     after = src_stat(f)
@@ -1469,6 +1535,8 @@ def backup_job(trigger="manual", scan_first=False):
                     copy_to(d, f, h)
                     did = True
                     cbytes += f["size"]
+                except Cancelled:
+                    raise
                 except Exception as e:
                     bad = True
                     errors.append(f"{f['path']} -> {d}: {e}")
@@ -1478,6 +1546,8 @@ def backup_job(trigger="manual", scan_first=False):
                 copied += 1
             elif not linked:
                 skipped += 1
+        except Cancelled:
+            raise
         except Exception as e:
             failed += 1
             errors.append(f"{f['path']}: {e}")
@@ -1528,7 +1598,15 @@ def save_state_copy(ds):
 
 def verify_job():
     refresh_destinations(True)
-    ds = list(SETTINGS["destinations"])
+    ds = []
+    for d in list(SETTINGS["destinations"]):          # an unplugged or swapped drive is not "missing copies": leave its records alone
+        saved, info = SETTINGS.get("dest_vols", {}).get(d), volume_info(d)
+        if (saved and info and info[1] != saved) or (saved and not info) or not os.path.isdir(d):
+            log("warn", "verify", f"Skipped {d}: the backup drive is not connected (or is a different drive).")
+            continue
+        ds.append(d)
+    if not ds:
+        raise RuntimeError("No backup drive is connected, so nothing could be verified.")
     with LOCK:
         items = [(f, d) for f in INDEX.values() for d in ds if d in f["backed"]]
     job_set(total=len(items), done=0, message="Verifying backups...")
@@ -1541,8 +1619,10 @@ def verify_job():
             problem = "copy is missing"
         else:
             try:
-                if hash_file(p, gz) != f["backed"][d]["hash"]:
+                if hash_file(p, gz, cancellable=True) != f["backed"][d]["hash"]:
                     problem = "copy is corrupt (hash mismatch)"
+            except Cancelled:
+                raise
             except Exception as e:
                 problem = f"cannot read copy: {e}"
         if problem:
@@ -1563,7 +1643,35 @@ def verify_job():
     return msg
 
 
-def restore_job(items, target, overwrite):
+def pick_as_of(dest, f, when):
+    """The copy of `f` on `dest` that was current at `when` (a datetime): the newest copy whose content is dated on or
+    before it. Returns ("current", None) when today's backup already qualifies, ("version", (path, ts, gz)) for an older
+    one, or None when nothing on the drive is that old."""
+    b = (f.get("backed") or {}).get(dest)
+    if b and datetime.fromtimestamp(b["mtime"]) <= when:
+        return "current", None
+    stamp = when.strftime("%Y%m%d-%H%M%S")
+    for e, ts, gz in version_files(dest, f):            # newest first
+        if ts <= stamp:
+            return "version", (e, ts, gz)
+    return None
+
+
+def parse_as_of(raw):
+    """'2026-03-01' means the end of that day; '2026-03-01 14:30' that minute."""
+    raw = str(raw or "").strip()
+    if not raw:
+        return None
+    for fmt_, end in (("%Y-%m-%d %H:%M", False), ("%Y-%m-%dT%H:%M", False), ("%Y-%m-%d", True)):
+        try:
+            d = datetime.strptime(raw, fmt_)
+            return d.replace(hour=23, minute=59, second=59) if end else d.replace(second=59)
+        except ValueError:
+            pass
+    raise ValueError("Pick a date like 2026-03-01.")
+
+
+def restore_job(items, target, overwrite, as_of=None):
     refresh_destinations(True)
     done = skipped = failed = 0
     job_set(total=len(items), done=0, message="Restoring...")
@@ -1578,6 +1686,12 @@ def restore_job(items, target, overwrite):
             if not f or d not in SETTINGS["destinations"]:
                 raise RuntimeError("unknown file or destination")
             ver = str(it.get("version") or "")
+            if as_of and not ver:                          # "as it was on that day": today's copy, or the older one that was current then
+                pick = pick_as_of(d, f, as_of)
+                if pick is None:
+                    raise RuntimeError(f"no copy of this file from on or before {as_of:%Y-%m-%d} is kept on the drive")
+                if pick[0] == "version":
+                    ver = pick[1][0].name
             if ver:
                 hit = next(((e, ts, g) for e, ts, g in version_files(d, f) if e.name == ver), None)
                 if not hit:
@@ -1844,8 +1958,19 @@ def guard():
             return jsonify(error="Login required"), 401
 
 
+WINDOW_PINGS = {}          # other app windows that share this server (second launch): window id -> last time it said it is open
+
+
+def other_windows_open(within=15):
+    now = time.time()
+    return any(now - t < within for t in list(WINDOW_PINGS.values()))
+
+
 @app.get("/api/auth/status")
 def auth_status():
+    wid = request.args.get("window", "")
+    if wid:
+        WINDOW_PINGS[wid[:40]] = time.time()
     return jsonify(required=bool(PASSWORD), authed=(not PASSWORD) or request.cookies.get("abt") in TOKENS,
                    version=updater.current_version())      # the desktop launcher uses this to tell copies apart
 
@@ -1895,7 +2020,16 @@ def clean_settings(b):
             nd = os.path.normcase(os.path.abspath(d))
             if ns == nd or ns.startswith(nd.rstrip(os.sep) + os.sep):
                 raise ValueError(f"The folder to scan {src} is the backup location {d} or inside it. Choose a folder outside it.")
-    s["excludes"] = [str(x).strip() for x in b.get("excludes", []) if str(x).strip()]
+    seen_rules = {}
+    for x in b.get("excludes", []):
+        x = str(x).strip()
+        if len(x) > 260:
+            raise ValueError("A rule is too long (260 characters at most): " + x[:40] + "...")
+        if x:
+            seen_rules.setdefault(x.lower(), x)            # the same rule twice, in any case, is kept once
+    if len(seen_rules) > 500:
+        raise ValueError("Too many rules (500 at most).")
+    s["excludes"] = list(seen_rules.values())
     s["whole_pc"] = bool(b.get("whole_pc", True))
     s["skip_junk"] = bool(b.get("skip_junk", True))
     s["new_files"] = "include" if b.get("new_files") == "include" else "review"
@@ -1923,7 +2057,7 @@ def clean_settings(b):
 
 @app.get("/api/settings")
 def get_settings():
-    return jsonify({**SETTINGS, "data_dir": str(DATA), "auth_required": bool(PASSWORD), "junk_list": JUNK, "scan_roots": sources(),
+    return jsonify({**SETTINGS, "data_dir": str(DATA), "auth_required": bool(PASSWORD), "junk_list": JUNK, "rule_presets": RULE_PRESETS, "scan_roots": sources(),
                     "pc_name": PC["name"],
                     "new_drives": [{"path": d, **c} for d in SETTINGS["destinations"] if (c := drive_change(d))]})
 
@@ -1940,6 +2074,14 @@ def set_settings():
     write_json("settings.json", SETTINGS)
     log("info", "settings", "Settings saved")
     return get_settings()
+
+
+@app.post("/api/rules/test")
+def rules_test():
+    path = str((request.json or {}).get("path") or "").strip()
+    if not path or len(path) > 1000:
+        return jsonify(error="Type or paste the path of a file or folder."), 400
+    return jsonify(explain_skip(path))
 
 
 @app.post("/api/destinations/use-new")
@@ -2034,14 +2176,23 @@ def update_get():
 
 @app.post("/api/update/install")
 def update_install():
+    with LOCK:
+        if JOB["state"] == "running":
+            return jsonify(error="A scan, backup or restore is running. Wait for it to finish (or cancel it), then update."), 409
+        if INSTALLING.is_set():
+            return jsonify(error="An update is already being installed."), 409
+        INSTALLING.set()                       # from here no new scan or backup can start
     st = update_status(force=True)
     if not st["can_install"]:
+        INSTALLING.clear()
         return jsonify(error="Updating from here only works in the installed Windows app."), 400
     if not st["available"]:
+        INSTALLING.clear()
         return jsonify(error="You already have the latest version."), 400
     try:
         path = updater.download(UPDATE["release"])
     except Exception as e:
+        INSTALLING.clear()
         log("error", "update", f"Update to {st['latest']} failed: {e}")
         return jsonify(error=str(e)), 502
     log("info", "update", f"Updating {st['current']} -> {st['latest']}")
@@ -2145,7 +2296,11 @@ def restore():
         return jsonify(error="Nothing selected to restore"), 400
     if is_unc(b.get("target") or ""):
         return jsonify(error="Network paths are not allowed. Use a drive letter."), 400
-    return started(start_job("restore", restore_job, items, (b.get("target") or "").strip(), bool(b.get("overwrite"))))
+    try:
+        as_of = parse_as_of(b.get("as_of"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return started(start_job("restore", restore_job, items, (b.get("target") or "").strip(), bool(b.get("overwrite")), as_of))
 
 
 # ---------------------------------------------------------------- data views
@@ -2248,7 +2403,7 @@ def select():
 
 @app.get("/api/files/<i>/versions")
 def versions(i):
-    f = INDEX.get(i)
+    f = INDEX.get(i) or GONE.get(i)
     if not f:
         return jsonify(error="Unknown file"), 404
     out = []
@@ -2561,6 +2716,74 @@ def _suggested(limit=20):
 def suggested():
     """New files to start with: recently used, of the kinds people keep, in the places they keep them."""
     return jsonify(memo(("suggested", tuple(sources())), _suggested))
+
+
+def _ago(t, now):
+    d = max(0.0, (now - t) / 86400)
+    return "today" if d < 1 else "this week" if d < 7 else "this month" if d < 30 else "in the last 3 months" if d < 90 else "this year"
+
+
+def _standard_folders(now):
+    """Places people keep their files, and the folders inside them that changed lately. Folder names only: nothing is read."""
+    home = Path.home()
+    names = ["Desktop", "Documents", "Pictures", "Videos", "Music", "Downloads"]
+    roots = [home / n for n in names]
+    for k in ("OneDrive", "OneDriveCommercial", "OneDriveConsumer"):
+        v = os.environ.get(k)
+        if v:
+            roots.append(Path(v))
+    out, seen = [], set()
+    for r in roots:
+        if not r.is_dir() or os.path.normcase(str(r)) in seen:
+            continue
+        seen.add(os.path.normcase(str(r)))
+        out.append({"path": str(r), "reason": "Standard folder"})
+    active = []
+    for r in roots[:2] + roots[6:]:                           # Desktop, Documents, OneDrive: folders inside that changed lately
+        try:
+            with os.scandir(r) as it:
+                for e in it:
+                    if e.name.startswith(".") or e.name.lower() in agent_mod.DENY_NAMES or not e.is_dir(follow_symlinks=False):
+                        continue
+                    if getattr(e, "is_junction", lambda: False)():
+                        continue
+                    mt = e.stat().st_mtime
+                    if now - mt < 90 * 86400:
+                        active.append((mt, e.path))
+        except OSError:
+            pass
+    for mt, path in sorted(active, reverse=True)[:6]:
+        if os.path.normcase(path) not in seen:
+            seen.add(os.path.normcase(path))
+            out.append({"path": path, "reason": f"Changed {_ago(mt, now)}"})
+    return out
+
+
+def _quick_picks():
+    now = time.time()
+    with LOCK:
+        files = [f for f in INDEX.values() if not f.get("stale") and not f.get("remote")]
+    folders = {}
+    for f in files:
+        mt, at = f.get("mtime") or 0, f.get("atime") or 0
+        used = max(mt, at) if at - mt > 3600 else mt
+        if now - used < 30 * 86400:
+            d = os.path.dirname(f["path"])
+            n, last = folders.get(d, (0, 0))
+            folders[d] = (n + 1, max(last, used))
+    top_dirs = sorted(folders.items(), key=lambda x: (-x[1][0], -x[1][1]))[:6]
+    scored = sorted(((importance(f, now), f) for f in files), key=lambda x: -x[0][0])[:8]
+    return dict(
+        suggest=_standard_folders(now),
+        used_folders=[{"path": d, "files": n, "reason": f"{n:,} file{'s' if n != 1 else ''} used this month"} for d, (n, _) in top_dirs],
+        used_files=[{"id": f["id"], "path": f["path"], "name": os.path.basename(f["path"]), "bytes": f["size"], "reason": why,
+                     "selected": int(f.get("selected") or 0)} for (sc, why), f in scored if sc >= 50])
+
+
+@app.get("/api/quick-picks")
+def quick_picks():
+    """Shortcuts for the Settings page: places to scan, and the folders and files used most lately (from the last scan)."""
+    return jsonify(memo(("quick", tuple(sources())), _quick_picks))
 
 
 @app.get("/api/selected")

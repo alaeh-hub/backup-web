@@ -49,7 +49,7 @@ In this mode the app opens in your browser. Open the app at `localhost` or `127.
    **New files**. **Selected** lists everything chosen. Skipped files stay skipped. Skipping a whole folder (or turning it
    off) also covers files added to it later: they do not come back to New files. Back the folder up again to lift this.
 3. **Back up now.** Scans, then copies only chosen files that are new or changed to the backup drive, into a
-   folder named after the PC. A changed file replaces its old copy; no older versions are kept. A copy is
+   folder named after the PC. A changed file replaces its old copy unless Keep older versions is on. A copy is
    written beside the old one and swapped in only when complete.
 4. **Next time.** Only genuinely new files appear in New files, and only changed files are copied. A scan or
    backup with nothing to do says so.
@@ -77,7 +77,13 @@ Other parts:
 - Optional webhook message (Slack, Discord or any JSON endpoint) after scheduled scans and backups.
 - **Backup health:** Overview shows when the copies on the drive were last checked (Verify finds missing or damaged
   copies and queues them to be copied again). Settings > Backup can keep older versions of a changed file (0 = off);
-  Restore then lists them under "Older versions" and puts the chosen one next to the file, never over it.
+  Restore then lists them under "Older versions" and puts the chosen one next to the file, never over it. With versions on,
+  Restore also has "Restore as it was on": pick a day and each chosen file comes back as the copy that was current at the end
+  of that day (an older copy is put next to the file, never over it; a file with no copy that old is reported as failed).
+  Older versions of a file deleted from the PC can be listed and restored too.
+- **Rules:** Settings > Rules has ready-made groups (developer build folders, logs, installers, videos, Downloads) that add
+  their lines to "Extra names to skip", and **Test a path**: paste a file or folder path and it says whether a scan would skip
+  it and which rule decides, using the same matcher as the scan. Duplicate rules are kept once (500 at most).
 - **Warnings:** the bell at the top shows a drive that is not plugged in, a drive that is almost full or too small for what
   is waiting, no backup for N days, a failed run, and a failed check. The thresholds are in Settings > Alerts; each new
   warning is also sent to the webhook once a day.

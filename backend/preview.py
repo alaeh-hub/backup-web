@@ -18,6 +18,7 @@ import csv
 import datetime
 import io
 import re
+import struct
 import tarfile
 import zipfile
 import xml.etree.ElementTree as ET
@@ -414,7 +415,40 @@ def legacy_preview(fh) -> dict:
 
 # ---------------------------------------------------------------- archives and the rest
 
+MAX_ZIP_ENTRIES = 50_000                  # zipfile loads the whole central directory into memory: refuse a huge one first
+MAX_ZIP_DIRECTORY = 16 * 1024 * 1024
+
+
+def zip_directory_size(fh):
+    """(entries, central directory bytes) from the end-of-central-directory record (ZIP64 too), or None when not found."""
+    fh.seek(0, 2)
+    end = fh.tell()
+    n = min(end, 22 + 20 + 65535)
+    fh.seek(end - n)
+    tail = fh.read(n)
+    k = tail.rfind(b"PK")
+    if k < 0 or len(tail) - k < 22:
+        return None
+    entries, size = struct.unpack("<H4xI", tail[k + 10:k + 20])
+    if entries == 0xFFFF or size == 0xFFFFFFFF:                  # ZIP64: the real numbers are in its own record
+        if k >= 20 and tail[k - 20:k - 16] == b"PK":
+            off = struct.unpack("<Q", tail[k - 12:k - 4])[0]
+            fh.seek(off)
+            rec = fh.read(56)
+            if len(rec) == 56 and rec[:4] == b"PK":
+                entries, size = struct.unpack("<QQ", rec[32:48])
+                fh.seek(0)
+                return entries, size
+        fh.seek(0)
+        return 1 << 40, 1 << 40                                   # ZIP64 but unreadable: do not trust it
+    fh.seek(0)
+    return entries, size
+
+
 def zip_preview(fh) -> dict:
+    info = zip_directory_size(fh)
+    if info and (info[0] > MAX_ZIP_ENTRIES or info[1] > MAX_ZIP_DIRECTORY):      # 0xFFFFFFFF size = ZIP64, far too big as well
+        raise ValueError("the archive lists too many files to preview")
     zf = zipfile.ZipFile(fh)
     infos = zf.infolist()
     ents = [{"name": i.filename, "size": i.file_size} for i in infos[:MAX_ENTRIES] if not i.filename.endswith("/")]
