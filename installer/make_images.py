@@ -5,12 +5,13 @@ the generated .bmp files are committed so the build itself does not depend on th
 """
 import os
 import sys
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "assets")
 YELLOW = (255, 200, 0)
-BLACK = (12, 12, 12)
+BLACK = (0, 0, 0)            # the app's paper: pure black
+INK = (249, 249, 249)
 SS = 4  # supersampling factor for smooth edges
 
 
@@ -39,37 +40,28 @@ def centered(draw, y, text, f, fill, w):
 
 
 def side(w, h):
+    """The tall image on the welcome and finish pages: the logo on black, the product name under it, one yellow rule."""
     W, H = w * SS, h * SS
     im = Image.new("RGB", (W, H), BLACK)
-    # soft yellow glow behind the logo
-    glow = Image.new("RGB", (W, H), BLACK)
-    g = ImageDraw.Draw(glow)
-    cx, cy, r = W // 2, int(H * 0.36), int(W * 0.75)
-    g.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(95, 72, 0))
-    glow = glow.filter(ImageFilter.GaussianBlur(W * 0.22))
-    im = Image.blend(im, glow, 1.0)
     d = ImageDraw.Draw(im)
-    # diagonal accent stripes at the bottom
-    for i in range(3):
-        off = int(H * (0.86 + i * 0.035))
-        d.polygon([(0, off + int(W * 0.35)), (W, off - int(W * 0.12)), (W, off - int(W * 0.12) + SS * (3 - i) * 2),
-                   (0, off + int(W * 0.35) + SS * (3 - i) * 2)], fill=YELLOW if i == 0 else (120, 92, 0))
-    # logo
-    size = int(W * 0.78)
+    size = int(W * 0.62)
     lg = logo(size)
-    im.paste(lg, ((W - size) // 2, int(H * 0.36) - size // 2), lg)
-    # text
-    centered(d, int(H * 0.60), "File Backup", font(BOLD, int(W * 0.15)), YELLOW, W)
-    centered(d, int(H * 0.60) + int(W * 0.21), "Your files, safe and", font(REG, int(W * 0.082)), (235, 235, 235), W)
-    centered(d, int(H * 0.60) + int(W * 0.32), "copied in minutes.", font(REG, int(W * 0.082)), (235, 235, 235), W)
+    top = int(H * 0.30) - size // 2
+    im.paste(lg, ((W - size) // 2, top), lg)
+    y = top + size + int(W * 0.12)
+    centered(d, y, "File Backup", font(BOLD, int(W * 0.14)), INK, W)
+    rule_y = y + int(W * 0.22)
+    d.rectangle(((W - int(W * 0.18)) // 2, rule_y, (W + int(W * 0.18)) // 2, rule_y + SS * 3), fill=YELLOW)
+    centered(d, rule_y + int(W * 0.09), "Ala Eh! Food Products", font(REG, int(W * 0.075)), YELLOW, W)
     return im.resize((w, h), Image.LANCZOS)
 
 
 def small(px):
+    """The logo in the top corner of the inner pages, on the same black as the wizard."""
     W = px * SS
-    im = Image.new("RGB", (W, W), (255, 255, 255))
-    lg = logo(int(W * 0.94))
-    im.paste(lg, (int(W * 0.03), int(W * 0.03)), lg)
+    im = Image.new("RGB", (W, W), BLACK)
+    lg = logo(int(W * 0.86))
+    im.paste(lg, (int(W * 0.07), int(W * 0.07)), lg)
     return im.resize((px, px), Image.LANCZOS)
 
 

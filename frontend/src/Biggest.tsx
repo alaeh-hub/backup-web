@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, fmt, BigDir, FileRow } from "./api";
-import { FileIcon, Icon } from "./ui";
+import { FileIcon, Icon, Skeleton } from "./ui";
 import { PreviewButton } from "./Preview";
 
 export function Biggest({ onChange }: { onChange: () => void }) {
@@ -19,9 +19,9 @@ export function Biggest({ onChange }: { onChange: () => void }) {
     try { await api("/api/files/select", "POST", { selected: on, ids: [f.id] }); onChange(); } catch { await load(); }
   };
   if (err) return <p className="err">Could not load the biggest items: {err}</p>;
-  if (!d) return <p className="sub">Loading...</p>;
+  if (!d) return <Skeleton rows={5} />;
   return (
-    <>
+    <div className="stack">
       <h2>Folders holding the most data</h2>
       <p className="sub">Size counts the files directly inside each folder. The switch affects those files.</p>
       <ul className="rows">
@@ -42,6 +42,6 @@ export function Biggest({ onChange }: { onChange: () => void }) {
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, useStored } from "./api";
 import { ask } from "./Dialog";
 import { Cluster, Group, Panel, Row, Switch } from "./Panel";
@@ -33,11 +33,13 @@ const hours = [{ value: "0", label: "Never (until I turn it off)" }, { value: "1
   { value: "8", label: "After 8 hours" }, { value: "24", label: "After 24 hours" }];
 
 /** The PCs this PC backs up: who is paired, which of their folders are chosen, and how to add another. */
-function Peers({ peers, reload, checking }: { peers: Peer[] | null; reload: (check?: boolean) => Promise<void>; checking: boolean }) {
+function Peers({ peers, peersErr, reload, checking }: { peers: Peer[] | null; peersErr: string; reload: (check?: boolean) => Promise<void>; checking: boolean }) {
   const [err, setErr] = useState(""); const [msg, setMsg] = useState("");
   const [found, setFound] = useState<Found[] | null>(null); const [finding, setFinding] = useState(false);
   const [host, setHost] = useState(""); const [port, setPort] = useState("5200"); const [code, setCode] = useState(""); const [pairing, setPairing] = useState(false);
   const [open, setOpen] = useState<string | null>(null); const [roots, setRoots] = useState<PeerRoots["roots"]>([]); const [rootErr, setRootErr] = useState("");
+  const [asking, setAsking] = useState(false);                     // waiting for a PC's folders: an empty answer is not "still asking"
+  const openRef = useRef<string | null>(null);                     // the PC whose folders are shown, for answers that come back late
   const find = async () => { setFinding(true); setErr(""); try { setFound(await api<Found[]>("/api/peers/discover", "POST", {})); } catch (e) { setErr((e as Error).message); } setFinding(false); };
   const pair = async () => {
     setPairing(true); setErr(""); setMsg("");
@@ -46,22 +48,31 @@ function Peers({ peers, reload, checking }: { peers: Peer[] | null; reload: (che
     setPairing(false);
   };
   const chooseFolders = async (id: string) => {
-    if (open === id) return setOpen(null);
-    setOpen(id); setRoots([]); setRootErr("");
-    try { setRoots((await api<PeerRoots>(`/api/peers/${id}/roots`)).roots); } catch (e) { setRootErr((e as Error).message); }
+    if (open === id) { openRef.current = null; return setOpen(null); }
+    setOpen(id); openRef.current = id; setRoots([]); setRootErr(""); setAsking(true);
+    try { const r = (await api<PeerRoots>(`/api/peers/${id}/roots`)).roots; if (openRef.current === id) setRoots(r); }
+    catch (e) { if (openRef.current === id) setRootErr((e as Error).message); }
+    if (openRef.current === id) setAsking(false);
   };
   const toggle = async (id: string, label: string, on: boolean) => {
-    const next = roots.map(r => (r.label === label ? { ...r, chosen: on } : r));
-    setRoots(next);
-    try { await api(`/api/peers/${id}/sources`, "POST", { roots: next.filter(r => r.chosen).map(r => r.label) }); await reload(); } catch (e) { setRootErr((e as Error).message); }
+    if (openRef.current !== id) return;
+    const before = roots, next = roots.map(r => (r.label === label ? { ...r, chosen: on } : r));
+    setRoots(next); setRootErr("");
+    try { await api(`/api/peers/${id}/sources`, "POST", { roots: next.filter(r => r.chosen).map(r => r.label) }); await reload(); }
+    catch (e) { if (openRef.current === id) { setRoots(before); setRootErr("Not changed: " + (e as Error).message); } }   // the switch goes back
   };
-  const forget = async (p: Peer) => { if (await ask(`Forget ${p.name}? Backups already made stay on your drive, but it will not be backed up any more.`, "Forget")) { await api(`/api/peers/${p.id}/forget`, "POST", {}); setOpen(null); reload(); } };
+  const forget = async (p: Peer) => {
+    if (!(await ask(`Forget ${p.name}? Backups already made stay on your drive, but it will not be backed up any more.`, "Forget"))) return;
+    try { setErr(""); await api(`/api/peers/${p.id}/forget`, "POST", {}); setOpen(null); openRef.current = null; reload(); }
+    catch (e) { setErr(`Could not forget ${p.name}: ${(e as Error).message}`); }
+  };
   return (
     <Group title="PCs I back up" lead="Copy folders of another PC to this PC's backup drive over your network. This PC must be on and running the app while it backs up.">
       {msg && <p className="msg" role="status">{msg}</p>}
       <Cluster title="Paired PCs">
         <div className="row"><button onClick={() => reload(true)} disabled={checking}>{checking ? "Checking…" : "Check now"}</button><span className="sub">Asks each PC whether it is on and sharing. Done by itself every few seconds while you look at this page.</span></div>
-        {peers === null && <p className="sub">Loading…</p>}
+        {peersErr && <p className="err" role="alert">Could not load the paired PCs: {peersErr} <button onClick={() => reload(true)}>Try again</button></p>}
+        {peers === null && !peersErr && <p className="sub">Loading…</p>}
         {peers && !peers.length && (
           <div className="blank"><b>No PC is paired yet.</b><span className="sub">On the other PC open Other PCs, turn on Share this PC and show a pairing code. Then add it below.</span></div>
         )}
@@ -79,7 +90,8 @@ function Peers({ peers, reload, checking }: { peers: Peer[] | null; reload: (che
                 {open === p.id && (
                   <div className="peer-roots">
                     {rootErr && <p className="err">{rootErr}</p>}
-                    {!rootErr && !roots.length && <p className="sub">Asking {p.name}…</p>}
+                    {!rootErr && asking && <p className="sub">Asking {p.name}…</p>}
+                    {!rootErr && !asking && !roots.length && <p className="sub">{p.name} shares no folders yet. On that PC open Other PCs, Share this PC, and add a folder.</p>}
                     {roots.map(r => <Row key={r.label} title={r.label} on={r.chosen} desc={r.chosen ? "Backed up" : "Not backed up"}><Switch checked={r.chosen} onChange={on => toggle(p.id, r.label, on)} label={`Back up ${r.label} from ${p.name}`} /></Row>)}
                     {roots.length > 0 && <p className="sub">Then open New files to choose what to keep, and click Back up now.</p>}
                   </div>
@@ -193,12 +205,13 @@ function Activity({ a }: { a: Agent | null }) {
 export function Network() {
   const [section, setSection] = useStored<Section>("network.section", "peers");
   const [agent, setAgent] = useState<Agent | null>(null); const [agentErr, setAgentErr] = useState("");
-  const [peers, setPeers] = useState<Peer[] | null>(null);
-  const loadAgent = useCallback(async () => { try { setAgent(await api<Agent>("/api/agent")); } catch (e) { setAgentErr((e as Error).message); } }, []);
+  const [peers, setPeers] = useState<Peer[] | null>(null); const [peersErr, setPeersErr] = useState("");
+  // a good answer clears the error, or one failed 3-second poll left it on screen until the next button press
+  const loadAgent = useCallback(async () => { try { setAgent(await api<Agent>("/api/agent")); setAgentErr(""); } catch (e) { setAgentErr((e as Error).message); } }, []);
   const [checking, setChecking] = useState(false);
   const loadPeers = useCallback(async (check = false) => {
     if (check) setChecking(true);
-    try { setPeers(await api<Peer[]>("/api/peers" + (check ? "?check=1" : ""))); } catch (e) { setAgentErr((e as Error).message); }
+    try { setPeers(await api<Peer[]>("/api/peers" + (check ? "?check=1" : ""))); setPeersErr(""); } catch (e) { setPeersErr((e as Error).message); }
     setChecking(false);
   }, []);
   useEffect(() => { loadAgent(); loadPeers().then(() => loadPeers(true)); const t = setInterval(loadAgent, 3000); return () => clearInterval(t); }, [loadAgent, loadPeers]);   // show the list at once, then ask each PC
@@ -211,7 +224,7 @@ export function Network() {
   ];
   return (
     <Panel items={items} current={section} onChange={k => setSection(k as Section)} label="Other PCs sections">
-      {section === "peers" && <Peers peers={peers} reload={loadPeers} checking={checking} />}
+      {section === "peers" && <Peers peers={peers} peersErr={peersErr} reload={loadPeers} checking={checking} />}
       {section === "share" && <Share a={agent} act={act} err={agentErr} />}
       {section === "activity" && <Activity a={agent} />}
     </Panel>

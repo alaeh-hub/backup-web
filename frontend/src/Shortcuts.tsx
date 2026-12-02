@@ -1,3 +1,4 @@
+import { leaving } from "./keys";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Icon } from "./ui";
@@ -48,7 +49,7 @@ export function ShortcutsHost() {
     from.current = document.activeElement as HTMLElement | null;
     box.current?.focus();
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" || e.key === "?" || e.key === "F1") { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+      if (e.key === "Escape" || e.key === "?" || e.key === "F1") { e.preventDefault(); e.stopPropagation(); leaving(".kb-back"); setOpen(false); }
     };
     window.addEventListener("keydown", key, true);
     return () => { window.removeEventListener("keydown", key, true); from.current?.focus?.(); };
@@ -56,7 +57,7 @@ export function ShortcutsHost() {
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="kb-back" key="kb" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: calm ? 0 : 0.14 }} onPointerDown={e => { if (e.target === e.currentTarget) setOpen(false); }}>
+        <motion.div className="kb-back" key="kb" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: calm ? 0 : 0.14 }} onPointerDown={e => { if (e.target === e.currentTarget) { leaving(".kb-back"); setOpen(false); } }}>
           <motion.div ref={box} tabIndex={-1} className="kb" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"
             initial={calm ? false : { opacity: 0, y: 18, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={calm ? { opacity: 0 } : { opacity: 0, y: 10 }} transition={calm ? { duration: 0 } : { type: "spring", stiffness: 460, damping: 38 }}>
             <header className="kb-head"><h2>Keyboard shortcuts</h2><button type="button" onClick={() => setOpen(false)} aria-label="Close the list" title="Close (Esc)"><Icon name="cancel" /></button></header>

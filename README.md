@@ -9,13 +9,14 @@ in `~/.ala-eh-backup` (change with `BACKUP_DATA_DIR`).
 
 Download `AlaEhBackup-Setup.exe` from the [latest release](https://github.com/alaeh-hub/backup-web/releases/latest)
 (or use the **Download for Windows** button on the hosted site, which is only a download page) and run it. No admin rights are needed. Open
-**Ala Eh! File Backup** from the Start Menu: it opens in its own desktop window, with no browser and no console.
+**Ala Eh! File Backup** from the Start Menu: it opens maximized in its own desktop window, with no browser and no console.
 Closing the window stops the app, and scheduled scans only run while it is open.
 
 - **Updates:** when the app opens it checks the latest GitHub release. If there is a newer version, a banner shows
   **Update now**: the app downloads the installer (only from GitHub, checked against its size and SHA-256), installs
   it silently and reopens by itself. Nothing is installed without that click. Turn the check off in Settings, under
-  Updates, or with no internet it is simply skipped. You can also run a newer installer over the old one by hand.
+  Updates, or with no internet it is simply skipped. The update runs without any console window (from 1.10.0 on;
+  updating from an older version still shows one once, because the old version starts the update). You can also run a newer installer over the old one by hand.
   Settings and history are kept in `~/.ala-eh-backup`. It always goes to the highest released version, even if you
   skipped some. The installer closes any copy still running (including leftover background processes) and reopens the
   app when it finishes. The installed app uses port 5100 (so it never clashes with a dev copy on 5001) and has its own
@@ -99,8 +100,20 @@ Other parts:
   back and forward buttons) step through files, `Enter` backs a file up and moves on, `s` skips it, `f` is full screen, `i` hides the details, `c` copies the path,
   `+ - 0 r` zoom and turn a picture, `Space j k l m [ ]` and the arrows control audio and video, and `Esc` (or a middle click) closes it. Dialogs take `y`, `n` and `Esc`;
   the folder browser takes the arrow keys and `Backspace`; `[` and `]` change section in Settings and Other PCs.
+- **New files per PC:** when other PCs are backed up over the network, New files and Selected show one group per PC
+  (this PC first), each with its name, whether it can be reached, its count and size, its own suggestions and its own
+  Back up all / Skip all. Groups fold away, and the Show drop-down narrows the list to one PC. `/api/review` and
+  `/api/selected` return `pcs` and take `?pc=`; `/api/files/select` takes `pc` in its filter.
+- **Restore:** overwrite is off each time Restore opens, and turning it on asks before files on this PC are replaced.
+  Searching keeps the files already ticked.
+- **Progress:** a scan, backup, check, restore or organize opens a progress window with the percent, the time left, the
+  files done, the speed and the file being copied now (a big file shows its progress while it is copied). **Run in the
+  background** hides it; the line under the screen title reopens it, and it can be cancelled from there. When it ends it
+  shows what was copied, how much was written and how long it took. The time left comes from the backend (`/api/job`:
+  `eta`, `phase`, `step`/`steps`, `files_done`/`files_total`, `current`, `summary`).
 - **Search:** every list takes smart search (words in any order, "phrases", -exclude, .pdf, `type:spreadsheet` (or documents, images, videos, audio, archives, code...), >10mb, typo-tolerant; `level:error`
-  in the log). Searches can be saved as chips. Settings > App has the dark/light theme (also a button at the top) and text size.
+  in the log). New files and Selected search on the server, so a search also finds files inside a folder shown as
+  one item. Searches can be saved as chips. Settings > App has the dark/light theme (also a button at the top) and text size.
 - **One drive for many PCs:** each PC keeps its own folder on the drive. Before a backup writes a file, it looks in the other
   PCs' folders for a copy with the same content (SHA-256). If one exists it links to it (NTFS hard link) instead of writing
   it again, so the same document is stored once. Drives that cannot link (FAT, exFAT) get a normal copy. Changing a file
@@ -165,8 +178,10 @@ Not covered yet: the internet (use a VPN), files other programs keep open, and s
 
     powershell -ExecutionPolicy Bypass -File installer\build.ps1
 
-The setup wizard is a short three-step flow (Welcome, Installing, Finish) with black and yellow artwork drawn from
-`installer/app.ico`. The images live in `installer/assets/`; after changing the artwork re-run
+The setup wizard is a short three-step flow (Welcome, Installing, Finish), black like the app: Inno Setup's dark style
+on a pure black background with a black title bar (Inno Setup 6.7 or newer; an older compiler builds the plain light
+wizard), with black and yellow artwork drawn from `installer/app.ico`. The installed app's own title bar is black in dark
+mode and follows the theme (`backend/titlebar.py`). The images live in `installer/assets/`; after changing the artwork re-run
 `python installer/make_images.py` (needs Pillow) and commit the generated `.bmp` files. The desktop and Start menu
 shortcuts are always created and the install folder is not asked (an existing install keeps its folder).
 

@@ -24,18 +24,42 @@ export interface Stats {
 }
 /** Something that needs the owner's attention: a missing or full drive, no recent backup, a failed run. */
 export interface Alert { key: string; level: "error" | "warn"; title: string; text: string; go: string }
-export interface Suggestion { id: string; path: string; name: string; parent: string; bytes: number; score: number; reason: string }
-export interface Job { state: "idle" | "running" | "done" | "error" | "cancelled"; type: string; message: string; done: number; total: number; started?: number }
+export interface Suggestion { id: string; path: string; name: string; parent: string; bytes: number; score: number; reason: string; pc?: string }
+/** One PC in a list grouped by PC: this one first, then every paired PC. `state` is "online", "unknown" or why it cannot be reached. */
+export interface PcGroup { key: string; name: string; this: boolean; state: string; text: string; count: number; files: number; bytes: number; listed: number }
+export interface JobSummary { copied: number; failed: number; unchanged: number; bytes: number; seconds: number }
+/** The running (or last) task as the backend reports it. `done`/`total` are in `unit`; `eta` is seconds left, worked out on
+ *  the server from a smoothed speed; `estimate` means the total is a guess (a scan only knows the last scan's count). */
+export interface Job {
+  state: "idle" | "running" | "done" | "error" | "cancelled"; type: string; message: string; done: number; total: number; started?: number; finished?: number | null;
+  phase?: string; unit?: "bytes" | "files" | ""; files_done?: number; files_total?: number; current?: string; rate?: number; eta?: number | null;
+  estimate?: boolean; step?: number; steps?: number; summary?: JobSummary | null;
+}
+/** "about 3 minutes", "about 1 h 20 min": a duration in seconds, said the way a person would. */
+export function aboutTime(s: number): string {
+  if (s < 10) return "a few seconds";
+  if (s < 60) return `about ${Math.round(s / 5) * 5} seconds`;
+  const m = Math.round(s / 60);
+  if (s < 3600) return `about ${m} ${m === 1 ? "minute" : "minutes"}`;
+  const h = Math.floor(s / 3600), r = Math.round((s % 3600) / 60);
+  return `about ${h} h${r ? ` ${r} min` : ""}`;
+}
+/** Seconds left: the server's estimate, or one worked out here from the average speed (an older backend sends none). */
+export function secondsLeft(job: Job): number | null {
+  if ("eta" in job) return job.eta ?? null;                    // an older backend sends no eta at all: only then guess here
+  if (!job.started || job.total <= 0 || job.done <= 0) return null;
+  const elapsed = Date.now() / 1000 - job.started, frac = job.done / job.total;
+  if (elapsed < 3 || frac < 0.02) return null;
+  return Math.max(0, Math.round(elapsed * (1 - frac) / frac));
+}
 /** Time left, worked out from how fast the job has gone so far. */
 export function eta(job: Job): string {
   if (!job.started || job.total <= 0 || job.done <= 0) return "";
-  const elapsed = Date.now() / 1000 - job.started, frac = job.done / job.total;
+  const frac = job.done / job.total;
   if (frac >= 1) return "Almost done";
-  if (elapsed < 3 || frac < 0.02) return "Estimating time left...";
-  const s = Math.round(elapsed * (1 - frac) / frac);
-  const m = Math.round(s / 60);
-  const t = s < 60 ? `${Math.max(s, 5)} seconds` : s < 3600 ? `${m} ${m === 1 ? "minute" : "minutes"}` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
-  return `${Math.round(frac * 100)}% done, about ${t} left`;
+  const s = secondsLeft(job);
+  if (s === null) return "Estimating time left...";
+  return `${Math.round(frac * 100)}% done, ${aboutTime(s)} left`;
 }
 export interface Settings {
   sources: string[]; destinations: string[]; excludes: string[]; max_size_mb: number; versions: number; compress: boolean;

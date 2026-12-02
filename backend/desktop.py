@@ -14,7 +14,7 @@ if "--selftest" in sys.argv:
         import tempfile
         _tmp = tempfile.mkdtemp(prefix="aeb-selftest-")
         os.environ["BACKUP_DATA_DIR"] = _tmp
-        import webview, app as _app, agent, remote, pki, updater          # noqa: F401
+        import webview, app as _app, agent, remote, pki, updater, titlebar          # noqa: F401
         from spake2 import SPAKE2_A, SPAKE2_B
         _ident = pki.Identity(os.path.join(_tmp, "agent"))
         pki.server_context(_ident, "")
@@ -33,12 +33,26 @@ import webview
 from werkzeug.serving import make_server
 
 import app as core
+import titlebar
 import updater
 
 # Its own default port, so the installed app never collides with a dev copy (dev backend: 5001).
 PORT = int(os.environ.get("BACKUP_PORT", "5100"))
 TITLE = "Ala Eh! File Backup"
 ICON = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent / "installer")) / "app.ico"
+
+
+class Bridge:
+    """What the page may ask of the window (window.pywebview.api): only the title bar's colour, nothing else."""
+
+    def __init__(self):
+        self._hwnd = None
+
+    def theme(self, mode):
+        if mode not in titlebar.LOOK:
+            return False
+        self._hwnd = self._hwnd or titlebar.find_window(TITLE)
+        return titlebar.apply(self._hwnd, mode)
 
 
 def busy(port):
@@ -91,7 +105,12 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
     else:
         threading.Thread(target=keep_alive, args=(port,), daemon=True).start()     # tell the server this window still needs it
-    webview.create_window(TITLE, f"http://127.0.0.1:{port}", width=1280, height=820, min_size=(420, 600), confirm_close=False)
+    bridge = Bridge()
+    # Opens maximized: it fills the screen but keeps its title bar, close button and the taskbar. 1280 x 820 is the
+    # size it returns to when it is restored down.
+    win = webview.create_window(TITLE, f"http://127.0.0.1:{port}", width=1280, height=820, min_size=(420, 600), confirm_close=False,
+                                background_color="#000000", js_api=bridge, maximized=True)
+    win.events.shown += lambda: bridge.theme("dark")          # black from the first frame; the page switches it if light is chosen
     # an update closes the window cleanly (so the exe's wrapper process exits too) before the installer runs
     core.EXIT_HOOK = lambda: [w.destroy() for w in list(webview.windows)]
     webview.start(icon=str(ICON) if ICON.exists() else None)       # blocks until the window is closed

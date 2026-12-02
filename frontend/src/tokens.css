@@ -5,11 +5,12 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
   --color-error: oklch(70% 0.19 27); --color-success: oklch(79% 0.14 152); --color-review: oklch(77% 0.16 55); --color-review-text: var(--color-review); --color-skip: oklch(32% 0 0); --color-scroll: oklch(30% 0 0);
-  --container: 1120px; --gutter: 32px; --side: 17rem; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --container: 1120px; --wide: 1240px; --gutter: 32px; --side: 17rem; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
-  --color-paper: oklch(0% 0 0); --color-paper-2: oklch(9% 0 0); --color-paper-3: oklch(15% 0 0);
-  --color-ink: oklch(98% 0 0); --color-ink-2: oklch(84% 0 0); --color-muted: oklch(68% 0 0);
-  --color-rule: oklch(22% 0 0);
+  --color-paper: oklch(0% 0 0); --color-paper-2: oklch(11% 0 0); --color-paper-3: oklch(17% 0 0);
+  --color-ink: oklch(98% 0 0); --color-ink-2: oklch(82% 0 0); --color-muted: oklch(66% 0 0);
+  --color-rule: oklch(26% 0 0);
+  --color-tint: color-mix(in oklab, var(--color-accent) 9%, transparent); --color-tint-2: color-mix(in oklab, var(--color-accent) 16%, transparent); --color-hover: oklch(100% 0 0 / 0.04);   /* row highlights: a wash of the accent, never a box */
   --color-accent: oklch(87.5% 0.18 98); --color-accent-ink: oklch(21% 0.04 90); --color-focus: oklch(87.5% 0.18 98);
   --color-accent-text: var(--color-accent); --color-accent-line: var(--color-accent);   /* on black the yellow is also the text, icon and line colour */
   --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Arial Black", sans-serif; --font-body: "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, sans-serif; --font-outlier: var(--font-body); --font-serif: Georgia, "Times New Roman", serif; --font-mono: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
@@ -24,7 +25,8 @@
 html[data-mode="light"] {
   --color-paper: oklch(98.6% 0.005 95); --color-paper-2: oklch(96% 0.006 95); --color-paper-3: oklch(92.5% 0.007 95);
   --color-ink: oklch(19% 0.01 95); --color-ink-2: oklch(34% 0.01 95); --color-muted: oklch(47% 0.01 95);
-  --color-rule: oklch(86% 0.008 95);
+  --color-rule: oklch(84% 0.008 95);
+  --color-tint: color-mix(in oklab, var(--color-accent) 22%, transparent); --color-tint-2: color-mix(in oklab, var(--color-accent) 38%, transparent); --color-hover: oklch(0% 0 0 / 0.04);
   --color-accent: oklch(87.5% 0.18 98); --color-accent-ink: oklch(19% 0.01 95); --color-focus: oklch(19% 0.01 95);
   --color-accent-text: oklch(19% 0.01 95); --color-accent-line: oklch(19% 0.01 95);   /* yellow cannot be read on white: fills stay yellow with black on them, text, icons and lines go black */
   --color-error: oklch(50% 0.2 27); --color-success: oklch(46% 0.14 152); --color-review: oklch(70% 0.18 52); --color-review-text: oklch(44% 0.13 48);

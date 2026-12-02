@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { animate } from "animejs";
 import { Alert, LogRow, api, useStored } from "./api";
-import { Icon } from "./ui";
+import { Icon, reduced } from "./ui";
 
 /** The bell: what needs attention now (a missing or full drive, no recent backup), and what went wrong lately. */
 export function Notifications({ alerts, go }: { alerts: Alert[]; go: (tab: string) => void }) {
@@ -9,6 +10,15 @@ export function Notifications({ alerts, go }: { alerts: Alert[]; go: (tab: strin
   const [recent, setRecent] = useState<LogRow[] | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const live = alerts.filter(a => !gone.includes(a.key));
+  const was = useRef(-1);
+  useEffect(() => {                                   // more warnings than before: the bell rings once (anime.js)
+    const n = live.length, before = was.current;
+    was.current = n;
+    const icon = box.current?.querySelector("button svg");
+    if (before < 0 || n <= before || !icon || reduced()) return;
+    const a = animate(icon, { rotate: [0, -22, 18, -12, 8, -4, 0], duration: 1000, ease: "outQuad" });
+    return () => { a.revert(); };
+  }, [live.length]);
   useEffect(() => { setGone(g => g.filter(k => alerts.some(a => a.key === k))); }, [alerts.map(a => a.key).join("|")]);   // a dismissed warning that came back is shown again
   useEffect(() => {
     if (!open) return;

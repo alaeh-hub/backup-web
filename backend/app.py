@@ -450,6 +450,7 @@ def hash_stream(fh, cancellable=False):
     for chunk in iter(lambda: fh.read(1 << 20), b""):
         if cancellable:
             cancel_point()                  # Cancel must not wait for one huge file to finish
+            _feed(len(chunk))
         h.update(chunk)
     return h.hexdigest()
 
@@ -916,6 +917,35 @@ def all_sources():
     return list(sources()) + remote_keys()
 
 
+THIS_PC = "this"                          # the key of this PC in lists grouped by PC; another PC is keyed by its pairing id
+
+
+def pc_key(f):
+    """Which PC a file is on: THIS_PC, or the id of the paired PC it was read from."""
+    r = f.get("remote")
+    return r["pc"] if r else THIS_PC
+
+
+def source_pcs():
+    """{source folder: PC key} for every folder that is scanned, this PC's and other PCs'."""
+    out = {src: THIS_PC for src in sources()}
+    for rs in SETTINGS.get("remote_sources", []):
+        peer = PEERS.get(rs.get("pc", ""))
+        if peer:
+            out[remote_key(peer, rs["root"])] = peer["id"]
+    return out
+
+
+def pc_card(key, remote_name=None):
+    """How a PC is shown at the head of its group: its name, whether it is this one, and whether it can be reached now."""
+    if key == THIS_PC:
+        return {"key": THIS_PC, "name": PC["name"], "this": True, "state": "online", "text": ""}
+    peer = PEERS.get(key) or {}
+    st = PEER_STATE.get(key) or {}
+    return {"key": key, "name": peer.get("name") or remote_name or "Another PC", "this": False,
+            "state": st.get("state", "unknown"), "text": st.get("text", "")}
+
+
 def rclient(pc_id):
     peer = PEERS.get(pc_id)
     if not peer:
@@ -947,14 +977,74 @@ class Cancelled(Exception):
     pass
 
 
-JOB = {"state": "idle", "type": "", "message": "", "done": 0, "total": 0, "started": None, "finished": None}
+# What the running job reports to the app. `done`/`total` are in `unit` ("bytes" or "files"); `eta` is the seconds left,
+# worked out here from a smoothed speed so the estimate does not jump; `estimate` means the total is a guess (a scan only
+# knows how many files the last scan found). `step`/`steps` number the parts of a job (a backup scans first: 1 of 2).
+JOB_IDLE = {"phase": "", "unit": "", "files_done": 0, "files_total": 0, "current": "", "rate": 0.0, "eta": None,
+            "estimate": False, "step": 0, "steps": 0, "summary": None}
+JOB = {"state": "idle", "type": "", "message": "", "done": 0, "total": 0, "started": None, "finished": None, **JOB_IDLE}
 CANCEL = threading.Event()
 INSTALLING = threading.Event()          # an update is being downloaded/installed: no new job may start (it would be killed)
+_SPEED = {"t0": 0.0, "t": 0.0, "done": 0, "rate": 0.0}     # the current phase's speed, kept with the job
+_FEED = threading.local()               # .fn(nbytes): called while one big file is read, so its progress shows before it ends
 
 
 def job_set(**kw):
     with LOCK:
         JOB.update(kw)
+
+
+def time_left(done, total, elapsed, rate):
+    """Seconds left for `total - done`, or None while there is too little to go on. Blends the recent speed with the
+    average since the phase began, so one slow or fast moment does not swing the estimate."""
+    if total <= 0 or done <= 0 or elapsed < 2:
+        return None
+    if done >= total:
+        return 0
+    avg = done / elapsed
+    speed = (rate + avg) / 2 if rate > 0 else avg
+    return max(1, round((total - done) / speed)) if speed > 0 else None
+
+
+def job_phase(phase, total=0, unit="files", message=None, files_total=0, estimate=False, step=None, steps=None):
+    """Start a new part of the running job: its progress, speed and time left begin again from zero."""
+    now = time.time()
+    with LOCK:
+        JOB.update(phase=phase, unit=unit, total=total, done=0, files_done=0, files_total=files_total, current="",
+                   rate=0.0, eta=None, estimate=estimate)
+        if step is not None:
+            JOB.update(step=step, steps=steps or step)
+        if message:
+            JOB["message"] = message
+        _SPEED.update(t0=now, t=now, done=0, rate=0.0)
+
+
+def job_progress(done, message=None, current=None, files_done=None, total=None):
+    """Report progress in the phase's unit. The speed is sampled at most twice a second and smoothed."""
+    now = time.time()
+    with LOCK:
+        if total is not None:
+            JOB["total"] = total
+        dt = now - _SPEED["t"]
+        if dt >= 0.5:
+            inst = max(done - _SPEED["done"], 0) / dt
+            _SPEED["rate"] = inst if _SPEED["rate"] <= 0 else _SPEED["rate"] * 0.7 + inst * 0.3
+            _SPEED.update(t=now, done=done)
+        JOB["done"] = done
+        JOB["rate"] = round(_SPEED["rate"], 1)
+        JOB["eta"] = time_left(done, JOB["total"], now - _SPEED["t0"], _SPEED["rate"])
+        if message is not None:
+            JOB["message"] = message
+        if current is not None:
+            JOB["current"] = current
+        if files_done is not None:
+            JOB["files_done"] = files_done
+
+
+def _feed(n):
+    fn = getattr(_FEED, "fn", None)
+    if fn:
+        fn(n)
 
 
 def check_cancel():
@@ -988,7 +1078,8 @@ def start_job(kind, fn, *args):
             return False
         CANCEL.clear()
         JOB.update(state="running", type=kind, message="Starting...", done=0, total=0,
-                   started=time.time(), finished=None)
+                   started=time.time(), finished=None, **JOB_IDLE)
+        _SPEED.update(t0=time.time(), t=time.time(), done=0, rate=0.0)
 
     def run():
         res, state = None, "done"
@@ -1006,7 +1097,7 @@ def start_job(kind, fn, *args):
             flush()
         except OSError as e:
             log("warn", "save", f"Could not save the file list yet: {e}")
-        job_set(state=state, message=res or JOB["message"], finished=time.time())
+        job_set(state=state, message=res or JOB["message"], finished=time.time(), eta=None, current="")
 
     threading.Thread(target=run, daemon=True).start()
     return True
@@ -1055,6 +1146,31 @@ def set_dir_rule(prefix, skip):
     write_json("meta.json", META)
 
 
+SCAN_TICK = 0.25                         # seconds between progress reports while a scan runs
+
+
+def unique_paths(paths):
+    """Folders in their order, each once: on Windows C:\\Docs, c:\\docs and C:/Docs/ are the same folder."""
+    out, seen = [], set()
+    for p in paths:
+        if not p:
+            continue
+        k = os.path.normcase(os.path.normpath(p))
+        if k not in seen:
+            seen.add(k)
+            out.append(p)
+    return out
+
+
+def scan_total(expected, count):
+    """The total a running scan measures itself against. The last scan's count is only a guess: with no last scan there
+    is nothing to show a percent of (0: the bar sweeps and the count is shown), and a scan that has already found more
+    than last time is given room ahead, so it never sits at 99% saying "almost done" while it is still going."""
+    if expected <= 0:
+        return 0
+    return expected if count < expected else int(count * 1.15) + 1
+
+
 def scan_job():
     match = compile_rules(rules())
     skip_rules = skipped_dirs()
@@ -1066,8 +1182,17 @@ def scan_job():
     lab = labels(srcs)
     auto = SETTINGS.get("new_files") == "include"
     expected = int(META.get("last_scan_count") or len(INDEX) or 0)   # the last scan's size drives the progress estimate
-    job_set(total=expected, done=0, message="Scanning...")
+    job_phase("Scanning", total=expected, unit="files", message="Scanning...", estimate=True)
     new, keep_src, count, failed = {}, set(), 0, []
+    tick = [time.monotonic()]
+
+    def scanned(where):
+        # By time, not by count: a scan of a few hundred files (a small folder, another PC on the network) must move
+        # the bar too. Reporting every 2000 (later 500) files left it at 0% until the scan was over.
+        now = time.monotonic()
+        if now - tick[0] >= SCAN_TICK:
+            tick[0] = now
+            job_progress(count, total=scan_total(expected, count), message=f"Scanned {count:,} files...", current=where, files_done=count)
     sep = os.sep
     for src in srcs:
         root = Path(src)
@@ -1130,8 +1255,8 @@ def scan_job():
                               "reviewed": old.get("reviewed", True) if old else (auto or barred),
                               "backed": old.get("backed", {}) if old else {}}
                     count += 1
-                    if count % 2000 == 0:
-                        job_set(done=count, total=max(expected, count), message=f"Scanned {count:,} files...")
+                    if count % 16 == 0:
+                        scanned(dp)
     scanned = set(srcs)
     moved_all = set()
     for rs in SETTINGS.get("remote_sources", []):          # folders of other paired PCs, read over the network
@@ -1143,7 +1268,7 @@ def scan_job():
         rlabel = remote_label(rroot)
         rnew, rfailed, refused, moved = {}, [], 0, set()
         old_key = old_remote_key(peer, rroot)
-        job_set(message=f"Scanning {peer['name']} ({rroot})...")
+        job_progress(count, message=f"Scanning {peer['name']} ({rroot})...", current=f"{peer['name']}: {rroot}")
         try:
             for item in rclient(peer["id"]).walk(rroot, rules(), maxb):
                 check_cancel()
@@ -1174,8 +1299,8 @@ def scan_job():
                            "backed": old.get("backed", {}) if old else {},
                            "remote": {"pc": peer["id"], "root": rroot, "rel": rel_s, "name": peer["name"]}}
                 count += 1
-                if count % 2000 == 0:
-                    job_set(done=count, total=max(expected, count), message=f"Scanned {count:,} files...")
+                if count % 16 == 0:
+                    scanned(f"{peer['name']}: {rroot}")
         except remote.RemoteError as e:
             state = set_peer_state(peer["id"], kind_state(e.kind))
             why = STATE_TEXT[state].rstrip(".")
@@ -1240,7 +1365,7 @@ def adopt_known(new):
             cats.append(c)
     if not dests:
         return 0
-    job_set(message="Looking for copies already on the backup drive...")
+    job_phase("Checking the backup drive", message="Looking for copies already on the backup drive...")
     n = 0
     with LOCK:
         for i, f in new.items():
@@ -1278,6 +1403,7 @@ def copy_hashed(f, part, gz):
             cancel_point()
             sha.update(chunk)
             o.write(chunk)
+            _feed(len(chunk))
     after = src_stat(f)
     if (after.st_size, after.st_mtime) != (before.st_size, before.st_mtime) or (before.st_size, before.st_mtime) != (f["size"], f["mtime"]):
         raise RuntimeError("the file changed while it was being backed up; it will be tried again on the next backup")
@@ -1421,7 +1547,7 @@ def deep_changed(ds, already):
     """Chosen files that look unchanged (same size and date) but whose content no longer matches what was backed up."""
     with LOCK:
         cand = [f for f in INDEX.values() if f["selected"] and f["id"] not in already and status(f, ds) == "backed_up"]
-    job_set(total=len(cand), done=0, message="Comparing file contents...")
+    job_phase("Comparing contents", total=len(cand), files_total=len(cand), message="Comparing file contents...")
     out = []
     for n, f in enumerate(cand, 1):
         check_cancel()
@@ -1431,7 +1557,7 @@ def deep_changed(ds, already):
             continue
         if any(f["backed"][d].get("hash") != h for d in ds):
             out.append(f)
-        job_set(done=n, message=f"Comparing contents: {n} of {len(cand)} files")
+        job_progress(n, message=f"Comparing contents: {n} of {len(cand)} files", current=f["path"], files_done=n)
     return out
 
 
@@ -1441,7 +1567,9 @@ def backup_job(trigger="manual", scan_first=False):
     refresh_destinations(True)
     sync_folder_names()                # a rename made while the drive was away or a job was running catches up here
     if scan_first:
+        job_set(step=1, steps=2)
         scan_job()
+        job_phase("Getting ready", message="Getting the backup ready...", step=2, steps=2)
     ds = list(SETTINGS["destinations"])
     if not ds:
         raise RuntimeError("No backup destination is set. Add one in Settings.")
@@ -1483,6 +1611,7 @@ def backup_job(trigger="manual", scan_first=False):
         msg = ("Everything is already backed up. Nothing new or changed to copy." if not unreachable
                else f"Nothing could be copied: {unreachable:,} chosen files are on a PC that cannot be reached right now.")
         log("info", "backup", msg)
+        job_set(summary={"copied": 0, "failed": 0, "unchanged": 0, "bytes": 0, "seconds": 0})
         return msg
     need = {d: 0 for d in ds}
     for f in todo:
@@ -1501,13 +1630,18 @@ def backup_job(trigger="manual", scan_first=False):
         if u and need[d] > u["free"]:
             raise RuntimeError(f"Not enough space on {d}: needs {fmt(need[d])}, only {fmt(u['free'])} free")
     total_b = sum(f["size"] for f in todo)
-    job_set(total=total_b, done=0, message=f"Backing up {len(todo)} files ({fmt(total_b)})...")
+    job_phase("Copying", total=total_b, unit="bytes", files_total=len(todo), message=f"Backing up {len(todo)} files ({fmt(total_b)})...")
     copied = skipped = failed = cbytes = done_b = reused = rbytes = present = 0
     errors = []
     cats = {d: make_catalog(d) for d in ds}     # copies other PCs (or an earlier backup of this PC's files by another PC) already put on the drive
     t0 = time.time()
     for n, f in enumerate(todo, 1):
         check_cancel()
+        job_progress(done_b, current=f["path"])
+        # A big file shows its own progress: it is read once to hash it and once per drive it is copied to.
+        span, seen, base, size = max(f["size"] * (1 + len(ds)), 1), [0], done_b, f["size"]
+        _FEED.fn = lambda k, span=span, seen=seen, base=base, size=size: (
+            seen.__setitem__(0, seen[0] + k), job_progress(base + min(size, size * seen[0] // span)))
         try:
             st = src_stat(f)
             with LOCK:
@@ -1551,11 +1685,14 @@ def backup_job(trigger="manual", scan_first=False):
         except Exception as e:
             failed += 1
             errors.append(f"{f['path']}: {e}")
-        done_b += f["size"]
-        job_set(done=done_b, message=f"{n} of {len(todo)} files")
+        finally:
+            _FEED.fn = None
+        done_b += size                                   # the size the total was summed from, not the fresh one
+        job_progress(done_b, message=f"{n} of {len(todo)} files", files_done=n)
     for e in errors[:50]:
         log("error", "backup", e)
     secs = round(time.time() - t0, 1)
+    job_set(summary={"copied": copied, "failed": failed, "unchanged": skipped + present + reused, "bytes": cbytes, "seconds": secs})
     for d, folder in list(_TOUCHED):                       # when each other PC's folder was last backed up from here
         idf = Path(d) / folder / "pc-id.json"
         data = read_json_at(idf)
@@ -1609,7 +1746,7 @@ def verify_job():
         raise RuntimeError("No backup drive is connected, so nothing could be verified.")
     with LOCK:
         items = [(f, d) for f in INDEX.values() for d in ds if d in f["backed"]]
-    job_set(total=len(items), done=0, message="Verifying backups...")
+    job_phase("Checking copies", total=len(items), files_total=len(items), message="Verifying backups...")
     ok = bad = 0
     for n, (f, d) in enumerate(items, 1):
         check_cancel()
@@ -1633,7 +1770,7 @@ def verify_job():
                 mark()
         else:
             ok += 1
-        job_set(done=n, message=f"{n} of {len(items)} copies checked")
+        job_progress(n, message=f"{n} of {len(items)} copies checked", current=f["path"], files_done=n)
     msg = f"Verified {ok} copies OK, {bad} problems"
     log("warn" if bad else "info", "verify", msg)
     META["last_verify"] = {"at": datetime.now().isoformat(sep=" ", timespec="seconds"), "ok": ok, "bad": bad}
@@ -1674,7 +1811,7 @@ def parse_as_of(raw):
 def restore_job(items, target, overwrite, as_of=None):
     refresh_destinations(True)
     done = skipped = failed = 0
-    job_set(total=len(items), done=0, message="Restoring...")
+    job_phase("Restoring", total=len(items), files_total=len(items), message="Restoring...")
     for n, it in enumerate(items, 1):
         check_cancel()
         f = None
@@ -1728,7 +1865,7 @@ def restore_job(items, target, overwrite, as_of=None):
         except Exception as e:
             failed += 1
             log("error", "restore", f"{f['path'] if f else (it.get('id') if isinstance(it, dict) else it)}: {e}")
-        job_set(done=n, message=f"{n} of {len(items)} files")
+        job_progress(n, message=f"{n} of {len(items)} files", current=f["path"] if f else "", files_done=n)
     msg = f"Restored {done} files to {target or 'their original place'}, {skipped} skipped (already exist), {failed} failed"
     log("warn" if failed else "info", "restore", msg)
     return msg
@@ -1787,6 +1924,7 @@ def organize_job(scope, target):
     except (OSError, ValueError):
         manifest = {}
     made = {os.path.normcase(os.path.abspath(k)) for k in manifest}
+    job_phase("Looking for files", message="Looking for files to organize...", step=1, steps=2)
     for root in organize_roots(scope):
         rnorm = os.path.normcase(os.path.abspath(root))
         if rnorm == tnorm:
@@ -1808,12 +1946,12 @@ def organize_job(scope, target):
                 except OSError:
                     continue
                 todo.append((p, st.st_size, st.st_mtime, c))
-            job_set(done=len(todo), message=f"Found {len(todo)} files... {dp[:60]}")
+            job_progress(len(todo), message=f"Found {len(todo):,} files...", current=dp, files_done=len(todo))
     total = sum(t[1] for t in todo)
     u = disk(target)
     if u and total > u["free"]:
         raise RuntimeError(f"Not enough space in {target}: needs up to {fmt(total)}, only {fmt(u['free'])} free")
-    job_set(total=total, done=0, message=f"Organizing {len(todo)} files ({fmt(total)})...")
+    job_phase("Organizing", total=total, unit="bytes", files_total=len(todo), step=2, steps=2, message=f"Organizing {len(todo)} files ({fmt(total)})...")
     copied = same = failed = done_b = 0
     try:
         for n, (p, size, mt, c) in enumerate(todo, 1):
@@ -1841,7 +1979,7 @@ def organize_job(scope, target):
                 if failed <= 50:
                     log("error", "organize", f"{p}: {e}")
             done_b += size
-            job_set(done=done_b, message=f"{n} of {len(todo)} files")
+            job_progress(done_b, message=f"{n} of {len(todo)} files", current=p, files_done=n)
     finally:
         mf.write_text(json.dumps(manifest), "utf8")
         try:
@@ -2012,7 +2150,7 @@ def clean_settings(b):
         if is_unc(x):
             raise ValueError("Network paths (\\\\server\\share) are not allowed. Use a drive letter.")
         return os.path.normpath(x)
-    paths = lambda k: list(dict.fromkeys(p for p in (clean_path(x) for x in b.get(k, [])) if p))
+    paths = lambda k: unique_paths(clean_path(x) for x in b.get(k, []))
     s["sources"], s["destinations"] = paths("sources"), paths("destinations")
     for src in s["sources"]:
         ns = os.path.normcase(os.path.abspath(src))
@@ -2319,6 +2457,7 @@ def _filtered(a, sq, fuzzy):
     cat = a.get("cat") or ""
     a_sel = bool(a.get("sel"))
     dest = a.get("dest") or ""
+    pc = a.get("pc") or ""
     out = []
     with LOCK:
         files = list(INDEX.values())
@@ -2332,6 +2471,8 @@ def _filtered(a, sq, fuzzy):
         if cat and cat_of(f["path"]) != cat:
             continue
         if a_sel and not f["selected"]:
+            continue
+        if pc and pc_key(f) != pc:
             continue
         s = status(f, ds)
         rv = not f.get("reviewed", True)
@@ -2641,11 +2782,15 @@ def explore():
     return jsonify(memo(("explore", path, tuple(SETTINGS["destinations"])), lambda: _explore(path)))
 
 
-def _collapsed(pred):
+GROUP_LIMIT = 500                        # items listed per PC, so one big PC never pushes another PC's files off the list
+
+
+def _collapsed(pred, pc=None):
     """The files matching `pred`, collapsed: a folder where every file matches is one item (open it to look
-    inside); matching files that sit in a mixed folder are listed one by one."""
+    inside); matching files that sit in a mixed folder are listed one by one. Every item says which PC it is on, and
+    `pcs` sums them up per PC (this PC first), so the app can show one group per PC. `pc` keeps only that PC's items."""
     with LOCK:
-        items = list(INDEX.values())
+        items = [f for f in INDEX.values() if pc is None or pc_key(f) == pc]
     dtot, direct = {}, {}
     for f in items:                                   # one cheap pass per file, by its own folder
         d = os.path.dirname(f["path"])
@@ -2670,34 +2815,73 @@ def _collapsed(pred):
                 break
             kids.setdefault(up, set()).add(d)
             d = up
-    ds = SETTINGS["destinations"]
     out = []
+    names = {}                                        # the name a paired PC had when it was scanned, for one unpaired since
+    for fl in direct.values():
+        for f in fl:
+            if f.get("remote"):
+                names.setdefault(f["remote"]["pc"], f["remote"].get("name"))
 
-    def visit(d, root):
+    def visit(d, root, key):
         t, n, b = tot.get(d, [0, 0, 0])
         if not n:
             return
         if not root and n == t:
             out.append({"kind": "folder", "path": d, "name": os.path.basename(d.rstrip("\\/")) or d,
-                        "files": n, "bytes": b})
+                        "files": n, "bytes": b, "pc": key})
             return
         for c in kids.get(d, ()):
-            visit(c, False)
+            visit(c, False, key)
         for f in direct.get(d, ()):
             out.append({"kind": "file", "path": f["path"], "name": os.path.basename(f["path"]), "id": f["id"],
-                        "files": 1, "bytes": f["size"], "parent": d})
+                        "files": 1, "bytes": f["size"], "parent": d, "pc": pc_key(f)})
 
-    for src in all_sources():
-        visit(src, True)
+    for src, key in source_pcs().items():
+        visit(src, True, key)
     out.sort(key=lambda x: -x["bytes"])
-    return dict(items=out[:1000], count=len(out), files=sum(i["files"] for i in out),
-                   bytes=sum(i["bytes"] for i in out))
+    groups = {}
+    for it in out:
+        g = groups.get(it["pc"])
+        if g is None:
+            g = groups[it["pc"]] = {**pc_card(it["pc"], names.get(it["pc"])), "count": 0, "files": 0, "bytes": 0, "listed": 0}
+        g["count"] += 1
+        g["files"] += it["files"]
+        g["bytes"] += it["bytes"]
+    shown = []
+    for it in out:                                    # biggest first, at most GROUP_LIMIT per PC
+        g = groups[it["pc"]]
+        if g["listed"] < GROUP_LIMIT:
+            g["listed"] += 1
+            shown.append(it)
+    pcs = sorted(groups.values(), key=lambda g: (not g["this"], g["name"].lower()))
+    return dict(items=shown, count=len(out), files=sum(i["files"] for i in out),
+                bytes=sum(i["bytes"] for i in out), pcs=pcs)
+
+
+def searched(pred, q):
+    """`pred` narrowed to the files a smart search matches (the same search the lists use), forgiving a typo when
+    nothing matches exactly. An empty search keeps `pred` as it is."""
+    if not q:
+        return pred
+    sq = smartsearch.Query(q)
+    if sq.empty:
+        return pred
+    hit = lambda f, fuzzy: pred(f) and sq.match(f["path"], f["size"], os.path.splitext(f["rel"])[1], fuzzy)
+    with LOCK:
+        exact = any(hit(f, False) for f in INDEX.values())
+    return (lambda f: hit(f, False)) if exact or not sq.can_fuzzy else (lambda f: hit(f, True))
+
+
+def fresh_pcs(d):
+    """The cached list with each PC's name and reachability as they are now (they change without the file list changing)."""
+    return {**d, "pcs": [{**g, **pc_card(g["key"], g["name"])} for g in d["pcs"]]}
 
 
 @app.get("/api/review")
 def review():
     """New files waiting for a decision."""
-    return jsonify(memo(("review", tuple(sources())), lambda: _collapsed(lambda f: not f.get("reviewed", True))))
+    pc, q = request.args.get("pc") or None, (request.args.get("q") or "").strip()
+    return jsonify(fresh_pcs(memo(("review", tuple(sources()), pc, q), lambda: _collapsed(searched(lambda f: not f.get("reviewed", True), q), pc))))
 
 
 def _suggested(limit=20):
@@ -2706,9 +2890,17 @@ def _suggested(limit=20):
         cand = [f for f in INDEX.values() if not f.get("reviewed", True) and not f.get("stale")]
     now = time.time()
     scored = sorted(((importance(f, now), f) for f in cand), key=lambda x: -x[0][0])
-    top = [x for x in scored if x[0][0] >= 50][:limit]
+    top, per = [], {}
+    for x in scored:                                  # the best `limit` of each PC, so every PC gets its own suggestions
+        if x[0][0] < 50:
+            break
+        k = pc_key(x[1])
+        if per.get(k, 0) < limit:
+            per[k] = per.get(k, 0) + 1
+            top.append(x)
     return dict(total=len(cand), items=[{"id": f["id"], "path": f["path"], "name": os.path.basename(f["path"]),
-                                         "parent": os.path.dirname(f["path"]), "bytes": f["size"], "score": sc, "reason": why}
+                                         "parent": os.path.dirname(f["path"]), "bytes": f["size"], "score": sc, "reason": why,
+                                         "pc": pc_key(f)}
                                         for (sc, why), f in top])
 
 
@@ -2789,7 +2981,8 @@ def quick_picks():
 @app.get("/api/selected")
 def selected():
     """Files chosen for backup."""
-    return jsonify(memo(("selected", tuple(sources())), lambda: _collapsed(lambda f: bool(f["selected"]))))
+    pc, q = request.args.get("pc") or None, (request.args.get("q") or "").strip()
+    return jsonify(fresh_pcs(memo(("selected", tuple(sources()), pc, q), lambda: _collapsed(searched(lambda f: bool(f["selected"]), q), pc))))
 
 
 def _types():
