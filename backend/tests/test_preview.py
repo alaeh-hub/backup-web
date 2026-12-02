@@ -1,9 +1,10 @@
 import zipfile
 
-import app as backup
 import preview
 from test_wireless import pr, wired  # noqa: F401  (fixtures)
 
+from alaeh_backup import state
+from alaeh_backup.services import backup as backup_service, scan
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 S = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
 A = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
@@ -37,7 +38,7 @@ def pptx(path):
 
 
 def info(rig, name):
-    backup.scan_job()
+    scan.scan_job()
     fid = rig.ids()[name]
     return rig.get(f"/api/preview/{fid}").json, fid
 
@@ -128,9 +129,9 @@ def test_only_media_can_be_fetched_raw_and_unknown_ids_are_refused(rig):
 
 def test_a_file_deleted_from_the_pc_is_previewed_from_the_backup_drive(rig):
     p = rig.write("notes.txt", "kept on the drive")
-    backup.scan_job()
+    scan.scan_job()
     rig.choose_all()
-    backup.backup_job()
+    backup_service.backup_job()
     fid = rig.ids()["notes.txt"]
     p.unlink()
     d = rig.get(f"/api/preview/{fid}").json
@@ -138,11 +139,11 @@ def test_a_file_deleted_from_the_pc_is_previewed_from_the_backup_drive(rig):
 
 
 def test_a_compressed_backup_copy_is_unpacked_to_preview(rig, monkeypatch):
-    monkeypatch.setitem(backup.SETTINGS, "compress", True)
+    monkeypatch.setitem(state.SETTINGS, "compress", True)
     docx(rig.src / "letter.docx", "Dear Ana")
-    backup.scan_job()
+    scan.scan_job()
     rig.choose_all()
-    backup.backup_job()
+    backup_service.backup_job()
     fid = rig.ids()["letter.docx"]
     (rig.src / "letter.docx").unlink()
     d = rig.get(f"/api/preview/{fid}").json
@@ -151,7 +152,7 @@ def test_a_compressed_backup_copy_is_unpacked_to_preview(rig, monkeypatch):
 
 def test_a_file_with_no_copy_anywhere_says_so(rig):
     p = rig.write("notes.txt", "x")
-    backup.scan_job()
+    scan.scan_job()
     fid = rig.ids()["notes.txt"]
     p.unlink()
     d = rig.get(f"/api/preview/{fid}").json
@@ -173,12 +174,12 @@ def test_a_big_text_file_is_cut_off(rig):
 
 def test_another_pcs_file_is_previewed_live_and_then_from_the_drive(rig, wired):
     wired.write("Reports/q1.txt", "quarterly figures")
-    backup.scan_job()
-    fid = next(iter(backup.INDEX))
+    scan.scan_job()
+    fid = next(iter(state.INDEX))
     d = rig.get(f"/api/preview/{fid}").json
     assert d["mode"] == "text" and d["text"] == "quarterly figures" and d["source"].startswith("Live from") and d["from_pc"] == "OFFICE-PC"
     rig.choose_all()
-    backup.backup_job()
+    backup_service.backup_job()
     d = rig.get(f"/api/preview/{fid}").json
     assert d["text"] == "quarterly figures" and d["source"].startswith("Backup copy")
 

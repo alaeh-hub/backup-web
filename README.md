@@ -174,6 +174,12 @@ Not covered yet: the internet (use a VPN), files other programs keep open, and s
     npm run dev        # http://localhost:5174, proxies /api to the backend on 5001
     npm run build      # type check and production build into frontend/dist
 
+The backend entry point is `backend/app.py`, a small compatibility shim for the command line and desktop launcher.
+`backend/alaeh_backup/state.py` owns shared mutable settings and indexes. `services/` holds the focused backup, scan,
+filesystem, persistence, query, network, and lifecycle modules; services import each other directly. `api/` defines Flask
+blueprints by feature, while `runtime.py` only starts the server and background workers. The other top-level backend modules
+hold focused components such as wireless sharing, previews, and updates.
+
 ### Building the installer
 
     powershell -ExecutionPolicy Bypass -File installer\build.ps1
