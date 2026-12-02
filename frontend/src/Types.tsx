@@ -13,7 +13,7 @@ export function Types({ onChange }: { onChange: () => void }) {
   if (err) return <p className="err">Could not load the file types: {err}</p>;
   const max = Math.max(...rows.map(r => r.bytes), 1);
   return (
-    <>
+    <div className="stack">
       <p className="sub">Switch a whole kind of file on or off. The size shows how much space each kind takes.</p>
       <ul className="rows">
         {rows.map(t => (
@@ -26,6 +26,6 @@ export function Types({ onChange }: { onChange: () => void }) {
         ))}
         {!rows.length && <li className="sub">No files yet. Click “Scan files” first.</li>}
       </ul>
-    </>
+    </div>
   );
 }

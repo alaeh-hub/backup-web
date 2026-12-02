@@ -6,17 +6,19 @@ import { QuickPicks } from "./QuickPicks";
 import { UseDrive } from "./UseDrive";
 import { Select, TimeField } from "./Select";
 import { Density, ThemePref, useAppearance } from "./theme";
+import { Skeleton } from "./ui";
 
 let saves: Promise<unknown> = Promise.resolve();   // saves run one after another, and loading waits for them
+const hookOk = (w: string) => !w.trim() || /^https?:\/\/\S+$/i.test(w.trim());
 
 /** A number field that keeps what you type and only saves a real number. */
 function NumField({ value, onCommit, max, label }: { value: number; onCommit: (n: number) => void; max?: number; label: string }) {
   const [raw, setRaw] = useState(String(value));
   useEffect(() => { setRaw(String(value)); }, [value]);
-  const step = (d: number) => { const n = Math.max(0, (Number(raw) || 0) + d); setRaw(String(n)); onCommit(n); };
+  const step = (d: number) => { const n = Math.max(0, Math.trunc(Number(raw) || 0) + d); setRaw(String(n)); onCommit(n); };
   return (
     <div className="num">
-      <input type="number" aria-label={label} min={0} max={max} value={raw} onChange={e => { setRaw(e.target.value); if (e.target.value !== "" && !Number.isNaN(+e.target.value)) onCommit(Math.max(0, +e.target.value)); }} onBlur={() => setRaw(String(value))} />
+      <input type="number" inputMode="numeric" step={1} aria-label={label} min={0} max={max} value={raw} onChange={e => { setRaw(e.target.value); if (e.target.value !== "" && !Number.isNaN(+e.target.value)) onCommit(Math.max(0, Math.trunc(+e.target.value))); }} onBlur={() => setRaw(String(value))} />
       <button type="button" aria-label="Decrease" onClick={() => step(-1)}>-</button>
       <button type="button" aria-label="Increase" onClick={() => step(1)}>+</button>
     </div>
@@ -54,19 +56,29 @@ export function SettingsTab({ onSaved, appearance }: { onSaved: () => void; appe
   const [s, setS] = useState<Settings | null>(null); const [msg, setMsg] = useState(""); const [excl, setExcl] = useState(""); const [loadErr, setLoadErr] = useState(""); const [again, setAgain] = useState(0);
   const [section, setSection] = useStored<Section>("settings.section", "backup");
   const latest = useRef<{ s: Settings; excl: string } | null>(null); const dirty = useRef(false); const timer = useRef<number>();
+  const goodHook = useRef("");                                     // the last webhook the server accepted
   useEffect(() => {
     setLoadErr("");
-    saves.then(() => api<Settings>("/api/settings")).then(x => { setS(x); setExcl(x.excludes.join("\n")); }).catch(e => setLoadErr((e as Error).message));
+    saves.then(() => api<Settings>("/api/settings")).then(x => { setS(x); setExcl(x.excludes.join("\n")); goodHook.current = x.webhook; }).catch(e => setLoadErr((e as Error).message));
   }, [again]);
-  const send = async () => {
-    const l = latest.current; if (!l || !dirty.current) return;
+  /** Saves what is pending. Resolves true when it is saved (or nothing was pending), false when the server refused. */
+  const send = async (): Promise<boolean> => {
+    const l = latest.current;
+    if (!l || !dirty.current) { try { await saves; } catch { /* reported by the save that failed */ } return msgRef.current.startsWith("Not saved") ? false : true; }
     dirty.current = false;
-    const job = saves.then(() => api<Settings>("/api/settings", "POST", { ...l.s, excludes: l.excl.split("\n") }));
+    const webhook = hookOk(l.s.webhook) ? l.s.webhook.trim() : goodHook.current;
+    const job = saves.then(() => api<Settings>("/api/settings", "POST", { ...l.s, webhook, excludes: l.excl.split("\n") }));
     saves = job.catch(() => undefined);
-    try { const x = await job; setS(c => c && { ...c, scan_roots: x.scan_roots }); setMsg("Saved automatically."); onSaved(); }
-    catch (e) { dirty.current = true; setMsg("Not saved: " + (e as Error).message); }
+    try {
+      const x = await job; goodHook.current = x.webhook;
+      setS(c => c && { ...c, scan_roots: x.scan_roots, sources: x.sources, destinations: x.destinations });
+      show(hookOk(l.s.webhook) ? "Saved automatically." : "Saved, except the webhook: it must start with https://"); onSaved(); return true;
+    }
+    catch (e) { dirty.current = true; show("Not saved: " + (e as Error).message); return false; }
   };
-  const change = (n: Settings, e: string) => { latest.current = { s: n, excl: e }; dirty.current = true; setMsg("Saving…"); window.clearTimeout(timer.current); timer.current = window.setTimeout(send, 500); };
+  const msgRef = useRef("");
+  const show = (m: string) => { msgRef.current = m; setMsg(m); };
+  const change = (n: Settings, e: string) => { latest.current = { s: n, excl: e }; dirty.current = true; show("Saving…"); window.clearTimeout(timer.current); timer.current = window.setTimeout(send, 500); };
   useEffect(() => () => { window.clearTimeout(timer.current); send(); }, []); // save pending changes when leaving the tab
   // hooks must run before the early returns below, or React crashes (black screen) when the page finishes loading
   const [ver, setVer] = useState<UpdateInfo | null>(null);
@@ -84,12 +96,15 @@ export function SettingsTab({ onSaved, appearance }: { onSaved: () => void; appe
   }, []);
   if (loadErr) return <section className="block"><p className="err">Could not load the settings: {loadErr}</p><div><button onClick={() => setAgain(n => n + 1)}>Try again</button></div></section>;
   if (!s) return (
-    <div className="panel" aria-busy="true"><div className="panel-nav skel" aria-hidden="true" /><div className="panel-body"><p className="sub">Loading the settings…</p></div></div>
+    <Skeleton kind="panel" rows={6} label="Loading the settings" />
   );
   const set = (p: Partial<Settings>) => { const n = { ...s, ...p }; setS(n); change(n, excl); };
   const test = async () => {
-    try { await send(); await api("/api/webhook/test", "POST"); setMsg("Test message sent."); }
-    catch (e) { setMsg("Error: " + (e as Error).message); }
+    if (!hookOk(s.webhook)) return show("The webhook must start with https:// before a test can be sent.");
+    window.clearTimeout(timer.current);
+    if (!(await send())) return;                                    // the save failed: its message stays on screen
+    try { await api("/api/webhook/test", "POST"); show("Test message sent."); }
+    catch (e) { show("Test failed: " + (e as Error).message); }
   };
   const saved = <span className={"savestat" + (msg.startsWith("Not saved") || msg.startsWith("Error") ? " bad" : "")} role="status">{msg || "Changes are saved automatically."}</span>;
   const items = [
@@ -221,9 +236,10 @@ export function SettingsTab({ onSaved, appearance }: { onSaved: () => void; appe
           <Cluster title="Send them to a webhook">
             <Row wide title="Webhook" desc="Slack, Discord or any service that accepts JSON.">
               <div className="row">
-                <input aria-label="Webhook URL" value={s.webhook} onChange={e => set({ webhook: e.target.value })} placeholder="https://" />
-                <button onClick={test} disabled={!s.webhook}>Send test message</button>
+                <input aria-label="Webhook URL" value={s.webhook} onChange={e => set({ webhook: e.target.value })} placeholder="https://" aria-invalid={!hookOk(s.webhook)} />
+                <button onClick={test} disabled={!s.webhook.trim() || !hookOk(s.webhook)}>Send test message</button>
               </div>
+              {!hookOk(s.webhook) && <p className="warn" role="status">Not saved yet: a webhook address starts with https:// (your other settings still save).</p>}
             </Row>
           </Cluster>
         </Group>

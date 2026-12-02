@@ -1,5 +1,6 @@
 /** Where the Windows installer is published (GitHub Releases: attach AlaEhBackup-Setup.exe to the latest release). */
 export const INSTALLER_URL = "https://github.com/alaeh-hub/backup-web/releases/latest/download/AlaEhBackup-Setup.exe";
+export const RELEASES_PAGE = "https://github.com/alaeh-hub/backup-web/releases";
 export const RELEASES_API = "https://api.github.com/repos/alaeh-hub/backup-web/releases/latest";
 
 /** True for this PC and for addresses on the same network (a phone or laptop using BACKUP_HOST), where the app itself is served. */
@@ -12,7 +13,7 @@ export function isLocalHost(hostname: string): boolean {
     const a = Number(m[1]), b = Number(m[2]);
     return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
   }
-  return h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd");   // IPv6 link-local and unique-local
+  return h.includes(":") && (h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd"));   // IPv6 link-local and unique-local only, not a name like fdbackup.vercel.app
 }
 
 /** True on a deployed site (Vercel). The app only runs on the PC it backs up or on its own network. */

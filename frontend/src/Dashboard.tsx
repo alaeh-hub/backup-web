@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { motion } from "motion/react";
 import { api, fmt, Stats } from "./api";
-import { CountUp, FileIcon, Icon, useGrow } from "./ui";
+import { CountUp, FileIcon, Icon, Skeleton, useGrow } from "./ui";
 import { PreviewButton } from "./Preview";
 import { tell } from "./Dialog";
 import { UseDrive } from "./UseDrive";
@@ -8,25 +9,17 @@ import { UseDrive } from "./UseDrive";
 type Go = (t: "settings" | "files" | "review" | "selected") => void;
 const LEG: Record<string, string> = { done: "var(--color-ink-2)", pend: "var(--color-accent)", review: "var(--color-review)", skip: "var(--color-skip)" };
 
-const SCAN_LINES = ["Looking through your folders...", "Counting every file, one by one...", "Peeking into the corners of your PC...", "Sorting the new from the old...", "Almost everything gets noticed. Hang tight."];
-const BACKUP_LINES = ["Copying your files to a safe place...", "Your memories are getting a second home...", "Sit back, this is a good time for a stretch.", "Big files take a little longer. Worth it!", "Checking every copy while it is written...", "Future you will say thanks.", "Still going. Nothing is lost along the way."];
+const RUNNING: Record<string, string> = { backup: "A backup", scan: "A scan", verify: "A check of the copies", restore: "A restore", organize: "Organizing" };
 
-function Chatter({ type }: { type: string }) {
-  const lines = type === "scan" ? SCAN_LINES : BACKUP_LINES;
-  const [i, setI] = useState(() => Math.floor(Math.random() * lines.length));
-  useEffect(() => {
-    const t = setInterval(() => setI(n => (n + 1) % lines.length), 4500);
-    return () => clearInterval(t);
-  }, [lines]);
-  return <p className="chatter" role="status" aria-live="off"><span key={i}>{lines[i % lines.length]}</span></p>;
-}
+function useHot() { return useState<string | null>(null); }
 
 export function Dashboard({ stats, busy, jobType = "backup", go, onJob }: { stats: Stats | null; busy: boolean; jobType?: string; go: Go; onJob: () => void }) {
   const peak = stats ? Math.max(...stats.history.map(h => h.bytes), 1) : 1;
-  const bar = useGrow(".ledger-bar i", "x", [stats?.total_bytes, stats?.backed_bytes, stats?.pending_bytes]);
+  const bar = useGrow(".ledger-bar i", "x", [!!stats]);          // once, when it first has figures: every 10 s refresh during a backup used to collapse it
   const chart = useGrow(".bar-col i", "y", [stats?.history.length, peak]);
+  const [hot, setHot] = useHot();
 
-  if (!stats) return <section className="block" aria-busy="true"><p className="sub">Loading...</p></section>;
+  if (!stats) return <Skeleton kind="overview" rows={4} label="Loading the overview" />;
   if (!stats.files) return (
     <section className="block empty-state">
       <h2>Nothing scanned yet</h2>
@@ -43,8 +36,28 @@ export function Dashboard({ stats, busy, jobType = "backup", go, onJob }: { stat
     { key: "review", label: "To review", bytes: stats.review_bytes, files: stats.review_files, cls: "seg-review", go: "review" as const },
     { key: "skip", label: "Skipped", bytes: stats.skipped_bytes, files: stats.skipped_files, cls: "seg-skip", go: "files" as const },
   ];
+  const head = allDone ? "Everything is backed up."
+    : stats.pending_files > 0 ? `${fmt(stats.pending_bytes)} is waiting to back up.`
+    : stats.review_files > 0 ? `${stats.review_files.toLocaleString()} new ${stats.review_files === 1 ? "file needs" : "files need"} a decision.`
+    : "Nothing is chosen for backup yet.";
+  const why = allDone ? "Nothing new or changed since the last scan."
+    : stats.pending_files > 0 ? `${stats.pending_files.toLocaleString()} ${stats.pending_files === 1 ? "file is" : "files are"} chosen and not yet on the backup drive.`
+    : stats.review_files > 0 ? "Back them up or skip them, then they stop showing as new." : "Choose files in New files or Files, then back them up.";
   return (
     <>
+      <section className={"status" + (allDone ? " ok" : "")} aria-label="Backup status">
+        <div className="status-copy">
+          <motion.h2 key={head} className="status-head" role={allDone ? "status" : undefined} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>
+            {allDone && <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.6, delay: 0.15, ease: "easeOut" }} /></svg>}
+            {head}
+          </motion.h2>
+          <motion.p key={why} className="status-sub" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: 0.08 }}>{why}</motion.p>
+          {busy && <p className="busy-line" role="status">{RUNNING[jobType] ?? "A task"} is running. <button type="button" className="linkish" onClick={() => window.dispatchEvent(new Event("show-job"))}>Show the progress</button></p>}
+        </div>
+        {!busy && stats.pending_files > 0 && <button className="primary go-big" onClick={() => window.dispatchEvent(new Event("start-backup"))}><Icon name="backup" /><span><b>Back up now</b><span>{stats.pending_files.toLocaleString()} files, {fmt(stats.pending_bytes)}</span></span></button>}
+        {!busy && !stats.pending_files && stats.review_files > 0 && <button className="go-big outline" onClick={() => go("review")}><Icon name="inbox" /><span><b>Review new files</b><span>{stats.review_files.toLocaleString()} files, {fmt(stats.review_bytes)}</span></span></button>}
+      </section>
+
       <section className="block ledger" aria-label="Where every scanned file stands">
         <div className="ledger-top">
           <div>
@@ -58,15 +71,14 @@ export function Dashboard({ stats, busy, jobType = "backup", go, onJob }: { stat
             <span>{stats.next_run ? "Next: " + stats.next_run : "No schedule set"}</span>
           </div>
         </div>
-        {allDone && <p className="all-done" role="status"><Icon name="check" />Everything is backed up. Nothing new or changed since the last scan.</p>}
-        {busy && <Chatter type={jobType} />}
         <div className="ledger-bar" ref={bar} role="img" aria-label={parts.map(p => `${p.label} ${fmt(p.bytes)}`).join(", ")}>
-          {parts.map(p => <i key={p.key} className={p.cls + (p.bytes ? " has" : "")} style={{ flexGrow: p.bytes }} />)}
+          {parts.map(p => <i key={p.key} className={p.cls + (p.bytes ? " has" : "") + (hot && hot !== p.key ? " dim" : "")} style={{ flexGrow: p.bytes }} />)}
         </div>
         <div className="ledger-legend">
           {parts.map(p => (
-            <button key={p.key} className="leg" style={{ ["--leg" as string]: LEG[p.key] }} onClick={() => go(p.go)}>
-              <span className="k">{p.label}</span><strong>{fmt(p.bytes)}</strong><span className="sub">{p.files.toLocaleString()} files</span>
+            <button key={p.key} className={"leg" + (hot === p.key ? " hot" : "")} style={{ ["--leg" as string]: LEG[p.key] }} onClick={() => go(p.go)}
+              onPointerEnter={() => setHot(p.key)} onPointerLeave={() => setHot(null)} onFocus={() => setHot(p.key)} onBlur={() => setHot(null)}>
+              <span className="k">{p.label}</span><CountUp value={p.bytes} format={fmt} /><span className="sub">{p.files.toLocaleString()} files</span>
             </button>
           ))}
         </div>

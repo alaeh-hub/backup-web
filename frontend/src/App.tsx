@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { api, eta, fmt, Job, Stats, UpdateInfo } from "./api";
+import { api, fmt, Job, Stats, UpdateInfo } from "./api";
 import { Dashboard } from "./Dashboard";
 import { Files } from "./Files";
 import { Review } from "./Review";
@@ -10,8 +10,9 @@ import { Organize } from "./Organize";
 import { Logs } from "./Logs";
 import { Network } from "./Network";
 import { SettingsTab } from "./SettingsTab";
-import { Icon, Page, reduced } from "./ui";
+import { Icon, Page, Pop, reduced } from "./ui";
 import { DialogHost } from "./Dialog";
+import { JobDialog, jobLine, jobPercent } from "./JobDialog";
 import { NamePc, namedMessage, NameResult } from "./NamePc";
 import { PreviewHost } from "./Preview";
 import { ShortcutsHost, openShortcuts } from "./Shortcuts";
@@ -81,8 +82,12 @@ export default function App() {
   const [updHidden, setUpdHidden] = useState(false);
   const [named, setNamed] = useState(false);                      // the name was just saved: hide the first-run dialog before the next stats arrive
   const [renaming, setRenaming] = useState(false);
+  const [jobOpen, setJobOpen] = useState(false);                  // the progress window; it opens by itself when a task starts
   useEffect(() => { const open = () => setRenaming(true); window.addEventListener("rename-pc", open); return () => window.removeEventListener("rename-pc", open); }, []);
-  const prev = useRef<Job["state"]>("idle");
+  useEffect(() => { const go = () => live.current.backup(); window.addEventListener("start-backup", go); return () => window.removeEventListener("start-backup", go); }, []);
+  useEffect(() => { const show = () => setJobOpen(true); window.addEventListener("show-job", show); return () => window.removeEventListener("show-job", show); }, []);
+  const seen = useRef<{ started?: number; finished?: number | null } | null>(null);
+  const mine = useRef(false);                                     // this window started the job: its progress window may open
   const logo = useRef<HTMLImageElement>(null);
   const live = useRef({ backup: () => {}, scan: () => {}, theme: () => {}, refresh: () => {} });      // the latest actions, for the key handler
 
@@ -102,13 +107,26 @@ export default function App() {
   useEffect(() => {
     if (auth !== "ok") return;
     loadStats(); pollJob();
-    const t = setInterval(pollJob, 1000);
     const s = setInterval(loadStats, 10000);
-    return () => { clearInterval(t); clearInterval(s); };
+    return () => { clearInterval(s); };
   }, [auth, loadStats, pollJob]);
+  const running = job.state === "running";
+  useEffect(() => {                                                // twice a second while a task runs, so the bar moves smoothly
+    if (auth !== "ok") return;
+    const t = setInterval(pollJob, running ? 500 : 1500);
+    return () => clearInterval(t);
+  }, [auth, running, pollJob]);
   useEffect(() => {
-    if (prev.current === "running" && job.state !== "running") { setMsg(job.message); loadStats(); setTick(t => t + 1); }
-    prev.current = job.state;
+    if (job === idle) return;                                     // the placeholder before the first answer: it says nothing
+    const last = seen.current;
+    seen.current = { started: job.started, finished: job.finished };
+    if (!last || !job.started) return;                            // the first answer only tells where things stand
+    const fresh = job.started !== last.started;
+    // A job someone started here opens the progress window. One the schedule started opens it only when nothing else
+    // is open and nobody is typing, so it never takes the keyboard away or stacks on another dialog.
+    if (fresh && (mine.current || (!modalOpen() && !typingIn(document.activeElement)))) setJobOpen(true);
+    if (fresh) mine.current = false;
+    if (job.state !== "running" && job.finished && job.finished !== last.finished) { setMsg(job.message); loadStats(); setTick(t => t + 1); }
   }, [job, loadStats]);
   // The logo turns once when the app opens (anime.js).
   useEffect(() => {
@@ -174,11 +192,13 @@ export default function App() {
   useEffect(() => {
     document.querySelector('.nav [aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest", behavior: reduced() ? "auto" : "smooth" });
   }, [tab, auth]);
+  // A new screen starts at its top, before it is painted: keeping the last screen's scroll opened it halfway down.
+  useLayoutEffect(() => { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); }, [tab]);
 
   const busy = job.state === "running";
   const locked = busy || updating;                 // no new scan or backup while an update is being installed
-  const start = async (path: string) => { setMsg(""); try { await api(path, "POST"); await pollJob(); } catch (e) { setMsg("Error: " + (e as Error).message); } };
-  const onJob = async () => { setMsg(""); await pollJob(); };
+  const start = async (path: string) => { setMsg(""); mine.current = true; try { await api(path, "POST"); await pollJob(); } catch (e) { mine.current = false; setMsg("Error: " + (e as Error).message); } };
+  const onJob = async () => { setMsg(""); mine.current = true; await pollJob(); };
   live.current = {
     backup: () => { if (!locked && stats?.files) void start("/api/backup"); },
     scan: () => { if (!locked) void start("/api/scan"); },
@@ -203,6 +223,8 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <DialogHost />
+      <JobDialog job={job} open={jobOpen && job.state !== "idle"} onHide={() => setJobOpen(false)}
+        onCancel={() => api("/api/job/cancel", "POST")} />
       <AnimatePresence>
         {(firstRun || renaming) && stats && (
           <NamePc key="name-pc" mode={firstRun ? "first" : "rename"} current={stats.pc_name} drive={stats.destinations[0]?.path}
@@ -216,71 +238,66 @@ export default function App() {
       <ShortcutsHost />
       <PreviewHost />
       <div className="app">
-        <aside className="side">
-          <button className="brand" onClick={() => goTab("dashboard")} aria-label="File Backup, go to the overview">
-            <img ref={logo} className="logo" src="/static/ala-eh-logo.png" alt="" width={44} height={44} />
-            <span className="brand-text"><span className="brand-name">File Backup</span><span className="brand-sub">Ala Eh! Food Products</span></span>
-          </button>
+        <header className={"bar" + (busy ? " busy" : "") + (busy && jobPercent(job) === null ? " indet" : "")} style={{ ["--p" as string]: (jobPercent(job) ?? 0) / 100 }}>
+          <div className="bar-top">
+            <button className="brand" onClick={() => goTab("dashboard")} aria-label="File Backup, go to the overview">
+              <img ref={logo} className="logo" src="/static/ala-eh-logo.png" alt="" width={44} height={44} />
+              <span className="brand-text"><span className="brand-name">File Backup</span><span className="brand-sub">Ala Eh! Food Products</span></span>
+            </button>
+            <div className="bar-pc">
+              <span className="bar-fact"><span className="k">This PC</span><b>{stats?.pc_name ?? "..."}</b></span>
+              <span className="bar-fact bar-drive" title={first?.path}>
+                <span className="k">Backup drive</span>
+                {first ? (first.total
+                  ? <b><bdi>{first.label || first.path}</bdi> <span className="sub">{fmt(first.free)} free</span></b>
+                  : <b className="warn">Not reachable</b>) : <b className="sub">Not set</b>}
+                {first?.total ? <span className="meter slim" aria-hidden="true"><i style={{ transform: `scaleX(${1 - (first.free ?? 0) / first.total})` }} /></span> : null}
+              </span>
+            </div>
+            <div className="head-actions">
+              <Notifications alerts={stats?.alerts ?? []} go={t => goTab(t as Tab)} />
+              <button className="icon-btn" aria-label={appearance.mode === "light" ? "Switch to dark mode" : "Switch to light mode"} title={appearance.mode === "light" ? "Dark mode (t)" : "Light mode (t)"} onClick={() => appearance.setTheme(appearance.mode === "light" ? "dark" : "light")}>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span key={appearance.mode} className="swap" initial={{ rotate: -90, scale: 0.5, opacity: 0 }} animate={{ rotate: 0, scale: 1, opacity: 1 }} exit={{ rotate: 90, scale: 0.5, opacity: 0 }} transition={{ duration: 0.2 }}>
+                    <Icon name={appearance.mode === "light" ? "moon" : "sun"} />
+                  </motion.span>
+                </AnimatePresence>
+              </button>
+              <button className="icon-btn hide-sm" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={openShortcuts}><Icon name="keyboard" /></button>
+              {busy && <button onClick={() => api("/api/job/cancel", "POST").catch(e => setMsg("Error: " + (e as Error).message))}><Icon name="cancel" /><span className="hide-sm">Cancel</span></button>}
+              <button className={"scan-btn" + (busy && job.type === "scan" ? " working" : "")} aria-label="Scan files" title="Scan files (Ctrl+Shift+S)" onClick={() => start("/api/scan")} disabled={locked}><Icon name="scan" /><span className="hide-sm">Scan files</span></button>
+              <button className={"primary go" + (!locked && stats?.pending_bytes ? " ready" : "") + (busy && job.type === "backup" ? " working" : "")} title="Back up now (Ctrl+Enter)" onClick={() => start("/api/backup")} disabled={locked || !stats?.files}>
+                <Icon name="backup" />
+                <span className="go-text"><span className="go-label">Back up<span className="hide-sm"> now</span></span>{!!stats?.pending_bytes && !busy && <span className="go-sub hide-sm">{fmt(stats.pending_bytes)} waiting</span>}</span>
+              </button>
+            </div>
+          </div>
           <nav className="nav" aria-label="Sections">
             {tabs.map((t, i) => {
               const n = badge(t.key);
               return (
-                <div key={t.key} className="nav-item">
-                  {(i === 0 || i === 4) && <span className="nav-label">{i === 0 ? "Backup" : "Tools"}</span>}
+                <div key={t.key} className={"nav-item" + (i === 4 ? " tools" : "")}>
                   <button aria-current={tab === t.key ? "page" : undefined} title={`${t.label} (${i + 1}, or g then ${Object.keys(CHORD).find(k => CHORD[k] === t.key)})`} onClick={() => goTab(t.key)}>
                     {tab === t.key && <motion.span layoutId="nav-pill" className="nav-pill" transition={{ type: "spring", stiffness: 520, damping: 40 }} />}
                     <Icon name={t.icon} /><span className="nav-text">{t.label}</span>
-                    {!!n && <span className={"badge" + (t.key === "selected" ? " quiet" : "")}>{n > 999 ? "999+" : n.toLocaleString()}</span>}
+                    {!!n && <Pop value={n} className={"badge" + (t.key === "selected" ? " quiet" : "")}>{n > 999 ? "999+" : n.toLocaleString()}</Pop>}
                   </button>
                 </div>
               );
             })}
           </nav>
-          <div className="side-foot">
-            <div className="sf-pc"><Icon name="drive" /><span><span className="k">This PC</span><b>{stats?.pc_name ?? "..."}</b></span></div>
-            <div className="sf-drive">
-              <span className="k">Backup drive</span>
-              {first ? (
-                <>
-                  <span className="sf-path" title={first.path}><bdi>{first.path}</bdi></span>
-                  {first.total ? (
-                    <>
-                      <div className="meter slim" aria-hidden="true"><i style={{ transform: `scaleX(${1 - (first.free ?? 0) / first.total})` }} /></div>
-                      <span className="sub"><b>{fmt(first.free)}</b> free of {fmt(first.total)}</span>
-                    </>
-                  ) : <span className="warn">Drive not reachable</span>}
-                </>
-              ) : <span className="sub">No backup drive set</span>}
-            </div>
-            <dl className="sf-facts">
-              <div><dt>Last backup</dt><dd>{stats?.last_backup ?? "Never"}</dd></div>
-              {appVersion && <div><dt>Version</dt><dd>{appVersion}</dd></div>}
-            </dl>
-            {stats?.sharing && <span className="sf-share">Sharing on{stats.sharing_connected ? `, ${stats.sharing_connected} connected` : ""}</span>}
-          </div>
-        </aside>
+        </header>
 
         <div className="main">
-          <header className={"head" + (busy ? " busy" : "") + (busy && job.total <= 0 ? " indet" : "")} style={{ ["--p" as string]: job.total > 0 ? Math.min(job.done / job.total, 1) : 0 }}>
-            <div className="head-title">
-              <h1>{cur.title}</h1>
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.p key={busy ? "job" : tab} className={busy ? "head-job" : undefined} title={busy ? job.message : undefined} role={busy ? "status" : undefined}
-                  initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
-                  {busy ? <><b>{job.type.charAt(0).toUpperCase() + job.type.slice(1)}:</b> {eta(job) || job.message}</> : cur.hint}
-                </motion.p>
-              </AnimatePresence>
-            </div>
-            <div className="head-actions">
-              <Notifications alerts={stats?.alerts ?? []} go={t => goTab(t as Tab)} />
-              <button aria-label={appearance.mode === "light" ? "Switch to dark mode" : "Switch to light mode"} title={appearance.mode === "light" ? "Dark mode (t)" : "Light mode (t)"} onClick={() => appearance.setTheme(appearance.mode === "light" ? "dark" : "light")}><Icon name={appearance.mode === "light" ? "moon" : "sun"} /></button>
-              <button aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={openShortcuts}><Icon name="keyboard" /></button>
-              {busy && <button onClick={() => api("/api/job/cancel", "POST").catch(e => setMsg("Error: " + (e as Error).message))}><Icon name="cancel" /><span className="hide-sm">Cancel</span></button>}
-              <button aria-label="Scan files" title="Scan files (Ctrl+Shift+S)" onClick={() => start("/api/scan")} disabled={locked}><Icon name="scan" /><span className="hide-sm">Scan files</span></button>
-              <button className="primary" title="Back up now (Ctrl+Enter)" onClick={() => start("/api/backup")} disabled={locked || !stats?.files}><Icon name="backup" />Back up<span className="hide-sm"> now{stats?.pending_bytes ? ` (${fmt(stats.pending_bytes)})` : ""}</span></button>
-            </div>
-          </header>
-
+          <div className="page-head">
+            <motion.h1 key={tab} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}>{cur.title}</motion.h1>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.p key={busy ? "job" : tab} className={busy ? "head-job" : undefined} title={busy ? job.message : undefined} role={busy ? "status" : undefined}
+                initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+                {busy ? <button type="button" className="linkish head-open" onClick={() => setJobOpen(true)} title="Show the progress">{jobLine(job)}</button> : cur.hint}
+              </motion.p>
+            </AnimatePresence>
+          </div>
           <main className="content">
             {stats?.offline_pcs?.map(o => (
               <div key={o.id} className="update away" role="status">
@@ -301,13 +318,20 @@ export default function App() {
                 </div>
               </div>
             )}
-            {!busy && msg && <p className="msg" role="status">{msg}</p>}
-            <Page key={["review", "selected", "files", "restore"].includes(tab) ? tab + ":" + tick : tab}>
+            <AnimatePresence initial={false}>
+              {!busy && msg && (
+                <motion.p key={msg} className="msg" role="status" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22 }}>
+                  <span>{msg}</span>
+                  <button type="button" className="msg-x" aria-label="Dismiss" onClick={() => setMsg("")}><Icon name="cancel" /></button>
+                </motion.p>
+              )}
+            </AnimatePresence>
+            <Page key={tab}>
               {tab === "dashboard" && <Dashboard stats={stats} busy={busy} jobType={job.type} go={goTab} onJob={onJob} />}
-              {tab === "review" && <Review onChange={loadStats} />}
-              {tab === "selected" && <Review mode="selected" onChange={loadStats} />}
-              {tab === "files" && <Files onChange={loadStats} />}
-              {tab === "restore" && <Restore onJob={onJob} />}
+              {tab === "review" && <Review onChange={loadStats} tick={tick} />}
+              {tab === "selected" && <Review mode="selected" onChange={loadStats} tick={tick} />}
+              {tab === "files" && <Files onChange={loadStats} tick={tick} />}
+              {tab === "restore" && <Restore onJob={onJob} tick={tick} />}
               {tab === "devices" && <Devices />}
               {tab === "organize" && <Organize busy={busy} onJob={onJob} />}
               {tab === "logs" && <Logs tick={tick} />}
@@ -315,6 +339,12 @@ export default function App() {
               {tab === "network" && <Network />}
             </Page>
           </main>
+          <footer className="app-foot">
+            <span>Last backup <b>{stats?.last_backup ?? "never"}</b></span>
+            {first && <span className="app-foot-path" title={first.path}>Backing up to <b><bdi>{first.path}</bdi></b>{first.total ? <>, {fmt(first.free)} free of {fmt(first.total)}</> : null}</span>}
+            {stats?.sharing && <span className="sf-share">Sharing on{stats.sharing_connected ? `, ${stats.sharing_connected} connected` : ""}</span>}
+            {appVersion && <span>Version <b>{appVersion}</b></span>}
+          </footer>
         </div>
       </div>
     </MotionConfig>

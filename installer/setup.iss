@@ -1,7 +1,7 @@
 ﻿; Inno Setup script: installs AlaEhBackup.exe per-user (no admin rights needed).
 ; ExeName / AppIdGuid can be overridden (/DExeName=... /DAppIdGuid=...) to test an install without touching a real one.
 #ifndef AppVersion
-  #define AppVersion "1.9.0"
+  #define AppVersion "1.10.0"
 #endif
 #ifndef ExeName
   #define ExeName "AlaEhBackup.exe"
@@ -22,7 +22,18 @@ OutputDir=out
 OutputBaseFilename=AlaEhBackup-Setup
 Compression=lzma2
 SolidCompression=yes
+; Black like the app: the dark style on a pure black background, title bar included (Inno Setup 6.7 and newer;
+; an older compiler still builds the plain modern wizard).
+#if Ver >= EncodeVer(6,7,0)
+WizardStyle=modern dark includetitlebar hidebevels
+WizardBackColor=#000000
+WizardImageBackColor=#000000
+WizardSmallImageBackColor=#000000
+#elif Ver >= EncodeVer(6,6,0)
+WizardStyle=modern dark
+#else
 WizardStyle=modern
+#endif
 WizardSizePercent=110
 ; Black + yellow artwork drawn from app.ico by installer/make_images.py (several sizes for high-DPI screens).
 WizardImageFile=assets\side.bmp,assets\side-125.bmp,assets\side-150.bmp,assets\side-200.bmp

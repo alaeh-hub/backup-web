@@ -14,7 +14,11 @@ export function typingIn(target: EventTarget | null): boolean {
 export const onControl = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.("button, a[href], summary, [role='button'], [role='tab'], select");
 
 /** A window on top of the page (dialog, preview, shortcut list): the page's own shortcuts wait. */
-export const modalOpen = () => !!document.querySelector(".dialog-back, .pv-back, .kb-back");
+/** A dialog, the preview, the shortcut list or the progress window is open. One that is fading out no longer counts,
+ *  so a key pressed right after closing it works (it used to be swallowed for the length of the closing animation). */
+export const modalOpen = () => !!document.querySelector(":is(.dialog-back, .pv-back, .kb-back, .job-back):not([data-leaving])");
+/** Mark an overlay as closing, the moment it is told to close. */
+export const leaving = (sel: string) => document.querySelectorAll(sel).forEach(e => e.setAttribute("data-leaving", ""));
 
 export const plain = (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey;
 

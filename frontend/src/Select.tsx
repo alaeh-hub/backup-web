@@ -40,6 +40,7 @@ export function Select({ value, onChange, options, label, className = "" }: { va
     else if (k === "Escape") { e.preventDefault(); setOpen(false); }
     else if (k === "Tab") setOpen(false);
     else if (k.length === 1 && !e.ctrlKey && !e.metaKey) {           // type the first letters to jump
+      e.preventDefault();                                           // or "1" also switched screens and "t" the theme
       const t = typed.current, now = Date.now();
       t.text = now - t.at > 700 ? k.toLowerCase() : t.text + k.toLowerCase(); t.at = now;
       const hit = options.findIndex(o => o.label.toLowerCase().startsWith(t.text));

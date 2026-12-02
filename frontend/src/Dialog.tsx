@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { leaving } from "./keys";
 
 interface Req { message: string; ok: string; cancel: string | null; resolve: (v: boolean) => void }
 let push: ((r: Req) => void) | null = null;
@@ -20,7 +21,7 @@ export function DialogHost() {
   const box = useRef<HTMLDivElement>(null); const okBtn = useRef<HTMLButtonElement>(null);
   reqRef.current = req;
   useEffect(() => { push = r => { from.current = document.activeElement as HTMLElement | null; setReq(r); }; return () => { push = null; }; }, []);
-  const close = (v: boolean) => { reqRef.current?.resolve(v); setReq(null); from.current?.focus?.(); };
+  const close = (v: boolean) => { leaving(".dialog-back"); reqRef.current?.resolve(v); setReq(null); from.current?.focus?.(); };
 
   useEffect(() => {
     if (!req) return;

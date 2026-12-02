@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useId } from "react";
+import { motion } from "motion/react";
 import { modalOpen, typingIn } from "./keys";
 import { AddedMark } from "./ui";
 
@@ -21,32 +22,34 @@ export function Panel({ items, current, onChange, label, children }: { items: Pa
       <nav className="panel-nav" aria-label={label}>
         {items.map(i => (
           <button key={i.key} type="button" aria-current={current === i.key ? "true" : undefined} onClick={() => onChange(i.key)}>
-            <b>{i.label}</b>{i.hint && <span className="hint">{i.hint}</span>}
+            {current === i.key && <motion.span layoutId={"pn-" + label} className="pn-ink" transition={{ type: "spring", stiffness: 520, damping: 42 }} />}<b>{i.label}</b>{i.hint && <span className="hint">{i.hint}</span>}
           </button>
         ))}
       </nav>
-      <div className="panel-body">{children}</div>
+      <motion.div key={current} className="panel-body" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}>{children}</motion.div>
     </div>
   );
 }
 
 /** One section: its name, one sentence about it, and (on the right) a status such as "Saved automatically". */
-export function Group({ title, lead, aside, children }: { title: string; lead?: string; aside?: ReactNode; children: ReactNode }) {
+export function Group({ title, lead, aside, hideTitle, children }: { title: string; lead?: string; aside?: ReactNode; hideTitle?: boolean; children: ReactNode }) {
   const id = useId();
   return (
-    <section className="group" aria-labelledby={id}>
-      <header className="group-head">
-        <div><h2 id={id}>{title}</h2>{lead && <p className="sub">{lead}</p>}</div>
-        {aside}
-      </header>
+    <section className={"group" + (hideTitle ? " untitled" : "")} aria-labelledby={id}>
+      {hideTitle && !lead && !aside ? <h2 id={id} className="sr">{title}</h2> : (
+        <header className="group-head">
+          <div><h2 id={id} className={hideTitle ? "sr" : undefined}>{title}</h2>{lead && <p className="sub group-lead">{lead}</p>}</div>
+          {aside}
+        </header>
+      )}
       {children}
     </section>
   );
 }
 
 /** A cluster of related rows inside a section, under its own small heading. */
-export function Cluster({ title, children }: { title?: string; children: ReactNode }) {
-  return <div className="cluster">{title && <h3>{title}</h3>}{children}</div>;
+export function Cluster({ title, sub, children }: { title?: string; sub?: ReactNode; children: ReactNode }) {
+  return <div className="cluster">{title && <h3>{title}</h3>}{sub && <p className="sub cluster-sub">{sub}</p>}{children}</div>;
 }
 
 /** One setting: what it is and what it does on the left, the control on the right (or underneath, for a wide one). */

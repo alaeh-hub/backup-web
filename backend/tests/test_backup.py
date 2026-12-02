@@ -361,6 +361,23 @@ def test_update_installer_kills_leftover_wrapper_first(monkeypatch):
     assert "/SILENT" in cmd
 
 
+def test_update_helper_never_shows_a_console_window(monkeypatch):
+    """A detached helper has no console, so ping and taskkill each opened a visible window during an update."""
+    import os, subprocess, updater
+    seen = {}
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda cmd, **kw: seen.update(kw))
+    updater.run_installer(r"C:	mp\AlaEhBackup-Setup.exe")
+    assert seen.get("stdin") is subprocess.DEVNULL and seen.get("stdout") is subprocess.DEVNULL
+    if os.name == "nt":
+        flags = seen["creationflags"]
+        assert flags & subprocess.CREATE_NO_WINDOW
+        assert not flags & subprocess.DETACHED_PROCESS
+        si = seen["startupinfo"]
+        assert si.dwFlags & subprocess.STARTF_USESHOWWINDOW and si.wShowWindow == 0
+    else:
+        assert updater.hidden() == {}
+
+
 def test_update_picks_highest_version_not_latest_published():
     import io, json, updater
 

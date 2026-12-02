@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { api, fmt } from "./api";
-import { AddedMark } from "./ui";
+import { AddedMark, FolderName, Icon } from "./ui";
 
 interface Browse { path: string; parent: string | null; dirs: string[] }
 interface Drive { path: string; free?: number; total?: number }
@@ -32,9 +33,9 @@ export function PathPicker({ value, onChange, onUse, useLabel, added = [] }: { v
   return (
     <div className="picker">
       <div className="row">
-        <input aria-label="Folder path" value={value} onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && onUse && value.trim()) onUse(value.trim()); }} placeholder="Type a folder path" />
+        <input aria-label="Folder path" value={value} onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && onUse && typed && !exact(typed)) onUse(typed); }} placeholder="Type a folder path" />
         <button type="button" onClick={toggle}>{open ? "Close" : "Browse"}</button>
-        {onUse && <button type="button" disabled={exact(typed)} onClick={() => typed && onUse(typed)}>{exact(typed) ? "Added" : useLabel ?? "Add"}</button>}
+        {onUse && <button type="button" className="add-btn" disabled={exact(typed) || !typed} onClick={() => typed && onUse(typed)}>{!exact(typed) && <Icon name="plus" />}{exact(typed) ? "Added" : useLabel ?? "Add"}</button>}
       </div>
       {note && <p className="sub pick-note" role="status">{note}</p>}
       {open && (
@@ -73,11 +74,18 @@ export function PathList({ title, hint, items, onChange, bare }: { title: string
     <Wrap className={bare ? "plist" : "block"}>
       {!bare && <h2>{title}</h2>}
       {!bare && <p className="sub">{hint}</p>}
-      <ul className="rows" aria-label={title}>
-        {items.map(p => <li key={p} className="line added"><AddedMark /><span className="path" title={p}><bdi>{p}</bdi></span><span className="added-text">Added</span><button type="button" onClick={() => onChange(items.filter(x => x !== p))}>Remove</button></li>)}
-        {!items.length && <li className="sub">None yet</li>}
+      <ul className="rows folder-rows" aria-label={title}>
+        <AnimatePresence initial={false} mode="popLayout">
+          {items.map(p => (
+            <motion.li key={p} className="line added folder-row" layout initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 32 }}
+              transition={{ type: "spring", stiffness: 480, damping: 38 }}>
+              <FolderName path={p} /><button type="button" className="fr-remove" aria-label={`Remove ${p}`} onClick={() => onChange(items.filter(x => x !== p))}><Icon name="cancel" />Remove</button>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+        {!items.length && <li className="fr-none">None yet</li>}
       </ul>
-      <PathPicker value={v} onChange={setV} added={items} onUse={p => { if (!items.includes(p)) onChange([...items, p]); setV(""); }} />
+      <PathPicker value={v} onChange={setV} added={items} onUse={p => { if (!items.some(x => key(x) === key(p))) onChange([...items, p]); setV(""); }} />
     </Wrap>
   );
 }

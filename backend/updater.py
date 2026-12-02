@@ -98,14 +98,27 @@ def download(release, opener=urllib.request.urlopen):
     return path
 
 
+def hidden():
+    """How the helper is started so that no window ever shows. It gets a console of its own that is never shown
+    (CREATE_NO_WINDOW), and ping and taskkill, which it runs, share it. It must NOT be DETACHED_PROCESS: a detached
+    cmd has no console at all, so every console program it starts opens a new, visible window (the 'ping' window
+    that flashed up during updates before 1.10.0)."""
+    if os.name != "nt":
+        return {}
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 0                                           # SW_HIDE
+    return {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP, "startupinfo": si}
+
+
 def run_installer(path, exe=None):
     """Hand over to a detached helper: it waits for this app to answer the browser, kills every AlaEhBackup.exe
     (the PyInstaller exe is a wrapper plus the app, and a leftover wrapper would lock the file the installer
     replaces), then runs the installer silently. The installer reopens the app when it is done.
     No /T on taskkill: this helper is a CHILD of the app, and killing the process tree would kill the helper itself
     before it starts the installer (this is exactly what broke the 1.2.3-1.2.5 updates)."""
-    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
     exe = exe or (Path(sys.executable).name if getattr(sys, "frozen", False) else "AlaEhBackup.exe")
     steps = (f'ping -n 4 127.0.0.1 >nul & taskkill /F /IM "{exe}" >nul 2>&1 & ping -n 3 127.0.0.1 >nul & '
              f'"{path}" /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS')
-    subprocess.Popen(f'cmd.exe /d /s /c "{steps}"', creationflags=flags, close_fds=True)
+    subprocess.Popen(f'cmd.exe /d /s /c "{steps}"', close_fds=True, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **hidden())

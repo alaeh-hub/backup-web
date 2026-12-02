@@ -119,7 +119,8 @@ class Agent:
     def set_roots(self, paths):
         """Choose the shared folders. Each gets a short unique label that the other PC sees instead of the real path."""
         data = self.folder().parent.resolve()
-        roots, used = [], set()
+        kept = {os.path.normcase(r["path"]): r["label"] for r in self.config().get("roots", []) if r.get("label")}
+        roots, used, valid, seen = [], set(), [], set()
         for p in paths:
             p = os.path.normpath(str(p).strip())
             if not p or p.startswith("\\\\") or p.startswith("//"):
@@ -131,11 +132,19 @@ class Agent:
                 raise ValueError("A folder like .ssh, .gnupg or .aws holds secrets and cannot be shared, or be inside a shared folder's path.")
             if real == data or data in real.parents or real in data.parents:
                 raise ValueError("This app's own data folder, or a folder that contains it, cannot be shared.")
-            base = re.sub(r'[<>:"/\\|?*]', "_", Path(p).name or p.replace(":", "").strip("\\/") or "root").strip(" .") or "root"
-            label, n = base, 2
-            while label.lower() in used:
-                label, n = f"{base}_{n}", n + 1
-            used.add(label.lower())
+            if os.path.normcase(p) not in seen:
+                seen.add(os.path.normcase(p))
+                valid.append(p)
+        # A folder that stays shared keeps its label, so another PC that chose it by label still reads that folder.
+        used = {kept[os.path.normcase(p)].lower() for p in valid if os.path.normcase(p) in kept}
+        for p in valid:
+            label = kept.get(os.path.normcase(p))
+            if not label:
+                base = re.sub(r'[<>:"/\\|?*]', "_", Path(p).name or p.replace(":", "").strip("\\/") or "root").strip(" .") or "root"
+                label, n = base, 2
+                while label.lower() in used:
+                    label, n = f"{base}_{n}", n + 1
+                used.add(label.lower())
             roots.append({"label": label, "path": p})
         c = self.config()
         c["roots"] = roots

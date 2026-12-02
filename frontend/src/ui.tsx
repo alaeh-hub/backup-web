@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { animate, stagger } from "animejs";
 import kinds from "./kinds.json";
 
@@ -30,6 +31,8 @@ const P: Record<string, string> = {
   play: "M8 5.5v13l10.5-6.5z",
   pause: "M8.5 5.5v13M15.5 5.5v13",
   volume: "M4 10v4h4l5 4V6l-5 4zM16.5 9a4.2 4.2 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11",
+  plus: "M12 5v14M5 12h14",
+  pc: "M3 5h18v11H3zM8 20h8M12 16v4",
   eye: "M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
 };
 
@@ -59,16 +62,57 @@ export function FileIcon({ name }: { name: string }) {
   return <span className="fico" data-k={KINDS[ext] ?? "other"} title={ext + " file"} aria-hidden="true">{ext.slice(0, 4)}</span>;
 }
 
-/** Children rise in one after another when a screen opens (anime.js). */
+/** A folder path split for reading: the folder's own name, and where it sits. A drive on its own is its letter. */
+export function splitPath(p: string): { name: string; where: string } {
+  const t = p.replace(/[\\/]+$/, "");
+  const at = Math.max(t.lastIndexOf("\\"), t.lastIndexOf("/"));
+  if (at < 0 || /^[A-Za-z]:$/.test(t)) return { name: /^[A-Za-z]:$/.test(t) ? t + "\\" : t, where: /^[A-Za-z]:$/.test(t) ? "The whole drive" : "" };
+  return { name: t.slice(at + 1), where: t.slice(0, at + 1) };
+}
+
+/** One folder in a list: its name large, where it sits under it, a folder mark in the accent. */
+export function FolderName({ path }: { path: string }) {
+  const { name, where } = splitPath(path);
+  return (
+    <>
+      <span className="fr-ico" aria-hidden="true"><Icon name="folder" /></span>
+      <span className="fr-text" title={path}><b className="fr-name">{name}</b>{where && <span className="fr-where"><bdi>{where}</bdi></span>}</span>
+    </>
+  );
+}
+
+/** A screen. It rises in once as a whole (motion); its sections rise in one after another through a CSS animation that
+ *  runs whenever a section is added, so content that arrives after loading eases in too instead of popping in and
+ *  shoving the page (the old version animated only what was there on the first frame, usually just "Loading..."). */
 export function Page({ children }: { children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || reduced()) return;
-    const a = animate(Array.from(el.children), { opacity: [0, 1], translateY: [14, 0], delay: stagger(55), duration: 520, ease: "outExpo" });
-    return () => { a.revert(); };
-  }, []);
-  return <div className="page" ref={ref}>{children}</div>;
+  return (
+    <motion.div className="page" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}>
+      {children}
+    </motion.div>
+  );
+}
+
+/** A placeholder in the shape of what is loading, so the page does not jump when it arrives. `kind` picks the shape. */
+export function Skeleton({ kind = "list", rows = 6, label = "Loading" }: { kind?: "list" | "overview" | "panel"; rows?: number; label?: string }) {
+  const lines = Array.from({ length: rows }, (_, i) => <li key={i} className="sk-row"><i className="sk sk-ico" /><i className="sk sk-text" style={{ ["--w" as string]: `${58 - ((i * 13) % 30)}%` }} /><i className="sk sk-end" /></li>);
+  return (
+    <div className={"skel-wrap " + kind} role="status" aria-busy="true" aria-label={label}>
+      {kind === "overview" && <><i className="sk sk-status" /><i className="sk sk-big" /><i className="sk sk-bar" /></>}
+      {kind === "panel" && <div className="sk-tabs">{[0, 1, 2, 3, 4].map(i => <i key={i} className="sk sk-tab" />)}</div>}
+      {kind !== "overview" && <i className="sk sk-tool" />}
+      <ul className="sk-rows">{lines}</ul>
+    </div>
+  );
+}
+
+/** Pops a badge or a figure when its value changes (motion), so a count that moved is noticed. */
+export function Pop({ value, className, children }: { value: string | number; className?: string; children: React.ReactNode }) {
+  return (
+    <AnimatePresence mode="popLayout" initial={false}>
+      <motion.span key={String(value)} className={className} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }}
+        transition={{ type: "spring", stiffness: 600, damping: 26 }}>{children}</motion.span>
+    </AnimatePresence>
+  );
 }
 
 /** A figure that counts up to its value (anime.js), then shows it exactly. */
