@@ -3,6 +3,25 @@ from . import filesystem
 import os
 import re
 
+def check_webhook(url):
+    """A webhook must be https, except to this PC or a private network address; cloud-metadata (link-local) addresses
+    are never allowed, so a saved URL cannot be used to reach them."""
+    import ipaddress
+    from urllib.parse import urlsplit
+    p = urlsplit(url)
+    if p.scheme not in ("http", "https") or not p.hostname:
+        raise ValueError("Webhook must start with http:// or https://")
+    host = p.hostname.lower()
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None and (ip.is_link_local or ip.is_multicast or ip.is_unspecified):
+        raise ValueError("That webhook address is not allowed")
+    local = host == "localhost" or (ip is not None and (ip.is_loopback or ip.is_private))
+    if p.scheme == "http" and not local:
+        raise ValueError("Webhook must use https:// unless it points to this PC or your own network")
+
 def is_unc(p):
     return str(p).strip().startswith(("\\\\", "//"))
 
@@ -49,8 +68,8 @@ def clean_settings(b):
                      "days": sorted({int(x) for x in sc.get("days", []) if 0 <= int(x) <= 6})}
     s["auto_scan_minutes"] = max(0, int(b.get("auto_scan_minutes") or 0))
     w = str(b.get("webhook") or "").strip()
-    if w and not w.lower().startswith(("http://", "https://")):
-        raise ValueError("Webhook must start with http:// or https://")
+    if w:
+        check_webhook(w)
     s["webhook"] = w
     s["update_check"] = bool(b.get("update_check", True))
     s["deep_check"] = bool(b.get("deep_check"))

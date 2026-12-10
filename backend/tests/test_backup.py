@@ -503,3 +503,77 @@ def test_organize_does_not_reread_its_own_output(rig, monkeypatch, tmp_path):
     for _ in range(2):
         assert "0 copied" in organize.organize_job("personal", str(target))
     assert sorted(p.name for p in (target / "Documents" / "2026").iterdir()) == ["x.pdf"]
+
+
+# ---------------------------------------------------------------- hardening (auth, webhook, updater)
+
+def test_sign_ins_expire_and_are_capped(rig, monkeypatch):
+    import time
+    from alaeh_backup.api import auth
+    monkeypatch.setattr(state, "PASSWORD", "pw")
+    monkeypatch.setattr(state, "TOKENS", set())
+    monkeypatch.setattr(state, "TOKEN_AGE", {})
+    r = rig.post("/api/auth/login", {"password": "pw"})
+    assert r.status_code == 200 and "Max-Age" in r.headers["Set-Cookie"]
+    tok = next(iter(state.TOKENS))
+    assert auth.valid_token(tok)
+    state.TOKEN_AGE[tok] = time.time() - auth.TOKEN_TTL - 1
+    assert not auth.valid_token(tok) and tok not in state.TOKENS
+    for _ in range(auth.MAX_TOKENS + 10):
+        auth.issue_token()
+    assert len(state.TOKENS) == auth.MAX_TOKENS == len(state.TOKEN_AGE)
+
+
+def test_old_failed_attempts_are_forgotten(rig):
+    import time
+    from alaeh_backup.api import auth
+    state.FAILS["1.2.3.4"] = [time.time() - 500]
+    state.FAILS["5.6.7.8"] = [time.time()]
+    auth.purge()
+    assert list(state.FAILS) == ["5.6.7.8"]
+
+
+def test_webhook_addresses_are_checked(rig):
+    from alaeh_backup.services.settings import check_webhook
+    for ok in ("https://hooks.example.com/x", "http://localhost:8123/h", "http://192.168.1.5/h", "http://127.0.0.1/h"):
+        check_webhook(ok)
+    for bad in ("http://hooks.example.com/x", "http://169.254.169.254/latest", "ftp://x.example/h", "https:///nohost", "http://8.8.8.8/h"):
+        with pytest.raises(ValueError):
+            check_webhook(bad)
+    body = {**rig.get("/api/settings").json, "webhook": "http://169.254.169.254/x"}
+    assert rig.post("/api/settings", body).status_code == 400
+
+
+def test_updater_refuses_unsafe_names(tmp_path):
+    import updater
+    with pytest.raises(RuntimeError):
+        updater.run_installer(tmp_path / 'a" & calc & ".exe')
+    with pytest.raises(RuntimeError):
+        updater.run_installer(tmp_path / "Setup.exe", exe='x" & calc & ".exe')
+
+
+def test_updater_rejects_bad_downloads(monkeypatch):
+    import io, hashlib, updater
+
+    class Resp(io.BytesIO):
+        def __init__(self, data, url):
+            super().__init__(data)
+            self.url = url
+        def geturl(self):
+            return self.url
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    data = b"installer"
+    good = {"url": "https://github.com/a/b/releases/download/v1/AlaEhBackup-Setup.exe", "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    assert updater.download(good, opener=lambda req, timeout: Resp(data, good["url"])).read_bytes() == data
+    with pytest.raises(RuntimeError, match="untrusted"):
+        updater.download(good, opener=lambda req, timeout: Resp(data, "https://evil.example/x"))
+    with pytest.raises(RuntimeError, match="incomplete"):
+        updater.download({**good, "size": 99}, opener=lambda req, timeout: Resp(data, good["url"]))
+    with pytest.raises(RuntimeError, match="integrity"):
+        updater.download({**good, "sha256": "0" * 64}, opener=lambda req, timeout: Resp(data, good["url"]))
+    with pytest.raises(RuntimeError, match="checksum"):
+        updater.download({**good, "sha256": ""}, opener=lambda req, timeout: Resp(data, good["url"]))

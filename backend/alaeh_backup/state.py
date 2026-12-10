@@ -68,6 +68,7 @@ _SPEED = {"t0": 0.0, "t": 0.0, "done": 0, "rate": 0.0}
 _FEED = threading.local()
 
 TOKENS = set()
+TOKEN_AGE = {}      # token -> when it was issued
 FAILS = {}
 WINDOW_PINGS = {}
 UPDATE_LOCK = threading.Lock()

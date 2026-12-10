@@ -161,13 +161,16 @@ Not covered yet: the internet (use a VPN), files other programs keep open, and s
 
 - The server binds to `127.0.0.1`. Only pages from this PC may call it: other host names and other sites are
   refused. Setting `BACKUP_HOST` to expose it on the network requires `BACKUP_PASSWORD`.
-- `BACKUP_PASSWORD` turns on a sign-in (5 wrong tries a minute, then a short lock).
+- `BACKUP_PASSWORD` turns on a sign-in (5 wrong tries a minute, then a short lock). A sign-in
+  lasts 12 hours, and at most 50 are kept.
+- A webhook must use `https://`, unless it points to this PC or a private network address. Link-local addresses are refused.
 - Network paths (`\\server\share`) are not accepted for drives, restore or browsing.
 
 ## Development
 
     pip install -r backend/requirements.txt -r backend/requirements-dev.txt
     python -m pytest backend/tests
+    python -m ruff check .
 
     cd frontend
     npm ci

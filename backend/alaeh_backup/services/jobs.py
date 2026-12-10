@@ -78,6 +78,8 @@ def notify(text):
     if not url:
         return True, ""
     try:
+        from .settings import check_webhook
+        check_webhook(url)                   # settings.json can be edited by hand: check again before sending
         req = urllib.request.Request(url, data=json.dumps({"text": text, "content": text}).encode(),
                                      headers={"Content-Type": "application/json"}, method="POST")
         urllib.request.urlopen(req, timeout=10).read()

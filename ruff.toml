@@ -1,0 +1,7 @@
+# Catches real mistakes only (syntax errors, undefined names, unused imports and variables).
+extend-exclude = ["backend/.venv", "frontend", "installer/work", "installer/out"]
+lint.select = ["E9", "F"]
+
+[lint.per-file-ignores]
+"backend/app.py" = ["F401"]            # imported so the launcher can reach `app`
+"backend/tests/*" = ["F811", "F401", "F841"]   # pytest fixtures are re-declared as arguments

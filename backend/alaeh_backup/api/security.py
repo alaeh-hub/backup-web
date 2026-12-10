@@ -25,7 +25,8 @@ def origin_guard():
 
 def guard():
     if state.PASSWORD and request.path.startswith("/api/") and request.path not in ("/api/auth/status", "/api/auth/login"):
-        if request.cookies.get("abt") not in state.TOKENS:
+        from alaeh_backup.api.auth import valid_token
+        if not valid_token(request.cookies.get("abt")):
             return jsonify(error="Login required"), 401
 
 
