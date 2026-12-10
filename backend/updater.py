@@ -7,6 +7,7 @@ REPO = "alaeh-hub/backup-web"
 API = f"https://api.github.com/repos/{REPO}/releases"
 ASSET = "AlaEhBackup-Setup.exe"
 PAGE = f"https://github.com/{REPO}/releases/latest"
+MAX_RELEASES = 30                                           # how far back the newest-version search looks
 TRUSTED = ("github.com", "githubusercontent.com")          # the installer may only come from GitHub
 
 
@@ -44,7 +45,7 @@ def fetch_latest(opener=urllib.request.urlopen):
     """The release with the highest version number that has the installer: {version, page, notes, url, size, sha256}.
     GitHub's own "latest" is the most recently published one, which is not always the highest version, and a PC that
     skipped versions must still jump straight to the newest."""
-    req = urllib.request.Request(API + "?per_page=30", headers={"Accept": "application/vnd.github+json", "User-Agent": "ala-eh-backup-updater"})
+    req = urllib.request.Request(API + f"?per_page={MAX_RELEASES}", headers={"Accept": "application/vnd.github+json", "User-Agent": "ala-eh-backup-updater"})
     with opener(req, timeout=8) as r:
         releases = json.loads(r.read().decode("utf8"))
     best = None
@@ -118,6 +119,8 @@ def run_installer(path, exe=None):
     No /T on taskkill: this helper is a CHILD of the app, and killing the process tree would kill the helper itself
     before it starts the installer (this is exactly what broke the 1.2.3-1.2.5 updates)."""
     exe = exe or (Path(sys.executable).name if getattr(sys, "frozen", False) else "AlaEhBackup.exe")
+    if not re.fullmatch(r"[\w. -]+\.exe", exe) or any(c in str(path) for c in '"&|<>^%\r\n'):
+        raise RuntimeError("Refusing to run an installer with an unsafe file name.")   # both go into a cmd.exe line
     steps = (f'ping -n 4 127.0.0.1 >nul & taskkill /F /IM "{exe}" >nul 2>&1 & ping -n 3 127.0.0.1 >nul & '
              f'"{path}" /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS')
     subprocess.Popen(f'cmd.exe /d /s /c "{steps}"', close_fds=True, stdin=subprocess.DEVNULL,
