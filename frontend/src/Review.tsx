@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { FileIcon, Icon, Skeleton } from "./ui";
 import { PreviewButton } from "./Preview";
 import { SearchBox } from "./SearchBox";
-import { smartFilter } from "./smart";
 import { ask } from "./Dialog";
 import { api, fmt, label, useStored, Explore, FolderRow, PcGroup, Suggestion } from "./api";
 import { Select } from "./Select";

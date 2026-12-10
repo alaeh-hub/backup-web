@@ -521,7 +521,6 @@ class Agent:
 
     def _walk(self, start, match, maxb, data):
         """Every file under `start` as one JSON line each, with the same skip rules a local scan uses."""
-        sep = os.sep
         base = os.path.realpath(start)
         stack = [(base, "")]
         count = 0

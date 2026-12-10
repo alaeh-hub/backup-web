@@ -8,11 +8,12 @@ from pathlib import Path
 import pytest
 
 import agent as agent_mod
-import app as backup
 import pki
 import remote
 
 
+from alaeh_backup import state
+from alaeh_backup.services import backup as backup_service, filesystem, network, organize, persistence, queries, restore, rules, scan
 TAG = "OFFICE-PC (b-id-1)"          # a PC's folder name: its name plus a short piece of its id
 
 
@@ -23,7 +24,7 @@ class Pair:
         self.root = root
         self.docs = root / sub / "docs"
         self.docs.mkdir(parents=True)
-        self.b = agent_mod.Agent(lambda: root / sub / "data" / "agent", lambda: "OFFICE-PC", lambda: pc_id, backup.compile_rules)
+        self.b = agent_mod.Agent(lambda: root / sub / "data" / "agent", lambda: "OFFICE-PC", lambda: pc_id, rules.compile_rules)
         self.ident_a = pki.Identity(root / "a" / "data" / "agent")
         self.b.set_roots([str(self.docs)])
         self.st = self.b.start(host="127.0.0.1", port=0, discovery=False)
@@ -174,7 +175,7 @@ def test_walk_applies_the_skip_rules_and_never_lists_secrets(pr):
     pr.write(".ssh/id_rsa", "KEY")
     pr.write("big.bin", "x" * 5000)
     c = pr.client()
-    files = {i[0]: i for i in c.walk("docs", backup.rules(), 0) if i[0] != "!"}
+    files = {i[0]: i for i in c.walk("docs", rules.rules(), 0) if i[0] != "!"}
     assert set(files) == {"Docs/a.docx", "big.bin"}
     assert set(i[0] for i in c.walk("docs", [], 1000) if i[0] != "!") == {"Docs/a.docx", ".ssh/id_rsa"} - {".ssh/id_rsa"} | {"Docs/cache.tmp"} | {"node_modules/lib/x.js"}
 
@@ -204,70 +205,70 @@ def test_every_request_is_logged(pr):
 @pytest.fixture
 def wired(rig, pr, monkeypatch):
     """PC A is the app under test (its state is the rig's); PC B is `pr`. A is paired and told to back up B's `docs`."""
-    peer = remote.pair("127.0.0.1", pr.port, pr.b.new_pairing()["code"], "A", backup.AGENT.identity())
-    backup.PEERS.add(peer)
-    monkeypatch.setitem(backup.SETTINGS, "sources", [])
-    monkeypatch.setitem(backup.SETTINGS, "remote_sources", [{"pc": peer["id"], "root": "docs"}])
+    peer = remote.pair("127.0.0.1", pr.port, pr.b.new_pairing()["code"], "A", network.AGENT.identity())
+    network.PEERS.add(peer)
+    monkeypatch.setitem(state.SETTINGS, "sources", [])
+    monkeypatch.setitem(state.SETTINGS, "remote_sources", [{"pc": peer["id"], "root": "docs"}])
     return pr
 
 
 def test_another_pc_is_scanned_backed_up_and_restorable(rig, wired, tmp_path):
     wired.write("Reports/q1.txt", "quarterly")
     wired.write("notes.txt", "notes")
-    backup.scan_job()
-    assert sorted(f["rel"] for f in backup.INDEX.values()) == ["Reports" + os.sep + "q1.txt", "notes.txt"]
-    f = next(iter(backup.INDEX.values()))
+    scan.scan_job()
+    assert sorted(f["rel"] for f in state.INDEX.values()) == ["Reports" + os.sep + "q1.txt", "notes.txt"]
+    f = next(iter(state.INDEX.values()))
     assert f["path"].startswith(os.path.join("Other PCs", TAG, "docs")) and f["remote"]["pc"] == "b-id-1234567890"
     rig.choose_all()
-    backup.backup_job()
+    backup_service.backup_job()
     base = rig.dest / "OFFICE-PC" / "docs"                                     # the other PC's own folder on the drive
     assert json.loads((rig.dest / "OFFICE-PC" / "pc-id.json").read_text())["id"] == "b-id-1234567890"
-    assert not (rig.dest / backup.pc_folder(str(rig.dest)) / "Remote PCs").exists()
+    assert not (rig.dest / filesystem.pc_folder(str(rig.dest)) / "Remote PCs").exists()
     assert (base / "Reports" / "q1.txt").read_text() == "quarterly" and (base / "notes.txt").read_text() == "notes"
-    assert all(backup.status(f, [str(rig.dest)]) == "backed_up" for f in backup.INDEX.values())
-    assert "Everything is already backed up" in backup.backup_job()
+    assert all(queries.status(f, [str(rig.dest)]) == "backed_up" for f in state.INDEX.values())
+    assert "Everything is already backed up" in backup_service.backup_job()
 
     p = wired.docs / "notes.txt"                                               # B edits a file: the next backup picks it up
     p.write_text("notes, edited")
     os.utime(p, (time.time() + 10, time.time() + 10))
-    backup.scan_job()
-    backup.backup_job()
+    scan.scan_job()
+    backup_service.backup_job()
     assert (base / "notes.txt").read_text() == "notes, edited"
 
-    ids = [i for i, f in backup.INDEX.items() if f["rel"] == "notes.txt"]       # restore needs somewhere to put it
-    assert "1 failed" in backup.restore_job([{"id": ids[0], "dest": str(rig.dest)}], "", False)
+    ids = [i for i, f in state.INDEX.items() if f["rel"] == "notes.txt"]       # restore needs somewhere to put it
+    assert "1 failed" in restore.restore_job([{"id": ids[0], "dest": str(rig.dest)}], "", False)
     out = tmp_path / "restored"
-    assert "Restored 1 files" in backup.restore_job([{"id": ids[0], "dest": str(rig.dest)}], str(out), False)
+    assert "Restored 1 files" in restore.restore_job([{"id": ids[0], "dest": str(rig.dest)}], str(out), False)
     assert (out / "OFFICE-PC" / "docs" / "notes.txt").read_text() == "notes, edited"
 
 
 def test_an_unreachable_pc_keeps_its_old_list_and_backups(rig, wired):
     wired.write("a.txt", "a")
-    backup.scan_job()
+    scan.scan_job()
     rig.choose_all()
-    backup.backup_job()
-    before = dict(backup.INDEX)
+    backup_service.backup_job()
+    before = dict(state.INDEX)
     wired.b.stop()                                                             # B goes to sleep
-    backup.scan_job()
-    assert backup.INDEX.keys() == before.keys()
-    assert all(backup.status(f, [str(rig.dest)]) == "backed_up" for f in backup.INDEX.values())
-    assert any("Could not scan OFFICE-PC" in r["message"] for r in backup.read_logs("warn", ""))
+    scan.scan_job()
+    assert state.INDEX.keys() == before.keys()
+    assert all(queries.status(f, [str(rig.dest)]) == "backed_up" for f in state.INDEX.values())
+    assert any("Could not scan OFFICE-PC" in r["message"] for r in persistence.read_logs("warn", ""))
 
 
 def test_a_file_changing_on_the_other_pc_during_backup_is_refused(rig, wired, monkeypatch):
     wired.write("a.txt", "one")
-    backup.scan_job()
-    f = next(iter(backup.INDEX.values()))
+    scan.scan_job()
+    f = next(iter(state.INDEX.values()))
     wired.write("a.txt", "two two")                                            # edited after the scan measured it
     part = rig.root / "x.part"
     with pytest.raises(RuntimeError, match="changed while"):
-        backup.copy_hashed(f, part, False)
+        backup_service.copy_hashed(f, part, False)
 
 
 def test_forgetting_a_pc_stops_backing_it_up(rig, wired):
     pid = "b-id-1234567890"
     assert rig.post(f"/api/peers/{pid}/forget").status_code == 200
-    assert backup.SETTINGS["remote_sources"] == [] and backup.PEERS.get(pid) is None
+    assert state.SETTINGS["remote_sources"] == [] and network.PEERS.get(pid) is None
 
 
 # ---------------------------------------------------------------- the app's API
@@ -279,7 +280,7 @@ def test_api_share_and_pair_flow(rig, tmp_path, monkeypatch):
     assert rig.post("/api/agent/pairing").status_code == 400                    # sharing must be on first
     assert rig.post("/api/agent/roots", {"roots": [str(docs)]}).json["roots"][0]["label"] == "share"
     monkeypatch.setattr(agent_mod, "BASE_PORT", 5200)
-    st = backup.AGENT.start(host="127.0.0.1", port=0, discovery=False)
+    st = network.AGENT.start(host="127.0.0.1", port=0, discovery=False)
     try:
         assert rig.get("/api/stats").json["sharing"] is True
         code = rig.post("/api/agent/pairing").json["pairing"]["code"]
@@ -287,15 +288,15 @@ def test_api_share_and_pair_flow(rig, tmp_path, monkeypatch):
         assert rig.post("/api/peers/pair", {"host": "8.8.8.8", "port": 5200, "code": code}).status_code == 400   # not a local address
         assert rig.get("/api/agent").json["port"] == st["port"]
     finally:
-        backup.AGENT.stop()
+        network.AGENT.stop()
     assert rig.get("/api/stats").json["sharing"] is False
 
 
 def test_remote_sources_survive_a_settings_save(rig, monkeypatch):
-    monkeypatch.setitem(backup.SETTINGS, "remote_sources", [{"pc": "x", "root": "docs"}])
+    monkeypatch.setitem(state.SETTINGS, "remote_sources", [{"pc": "x", "root": "docs"}])
     body = {k: v for k, v in rig.get("/api/settings").json.items() if k != "remote_sources"}
     assert rig.post("/api/settings", body).status_code == 200
-    assert backup.SETTINGS["remote_sources"] == [{"pc": "x", "root": "docs"}]
+    assert state.SETTINGS["remote_sources"] == [{"pc": "x", "root": "docs"}]
 
 
 def test_unsafe_file_names_from_another_pc_are_refused(rig, wired, monkeypatch):
@@ -304,10 +305,10 @@ def test_unsafe_file_names_from_another_pc_are_refused(rig, wired, monkeypatch):
     evil = [("../../escape.txt", 1, 1.0), ("a/../../b.txt", 1, 1.0), ("C:/Windows/x.txt", 1, 1.0), ("/abs.txt", 1, 1.0), ("a\b.txt", 1, 1.0),
             ("con.txt", 1, 1.0), ("dir /x.txt", 1, 1.0), ("a//b.txt", 1, 1.0), ("x.txt:stream", 1, 1.0), ("neg.txt", -5, 1.0), ("bad.txt", "NaN", 1.0)]
     monkeypatch.setattr(remote.RemoteClient, "walk", lambda self, root, rules, maxb=0: iter(good + evil))
-    backup.scan_job()
-    assert sorted(f["rel"] for f in backup.INDEX.values()) == ["ok.txt"]
-    assert any("refused as unsafe" in r["message"] for r in backup.read_logs("warn", ""))
-    assert backup.clean_remote_rel("Reports/q1 (final).txt") == "Reports/q1 (final).txt"
+    scan.scan_job()
+    assert sorted(f["rel"] for f in state.INDEX.values()) == ["ok.txt"]
+    assert any("refused as unsafe" in r["message"] for r in persistence.read_logs("warn", ""))
+    assert filesystem.clean_remote_rel("Reports/q1 (final).txt") == "Reports/q1 (final).txt"
 
 
 # ---------------------------------------------------------------- audit round 2
@@ -346,17 +347,17 @@ def test_two_pcs_with_the_same_name_do_not_overwrite_each_other(rig, pr, tmp_pat
         other.write("a.txt", "from the second PC")
         peers = []
         for p in (pr, other):
-            peer = remote.pair("127.0.0.1", p.port, p.b.new_pairing()["code"], "A", backup.AGENT.identity())
-            backup.PEERS.add(peer)
+            peer = remote.pair("127.0.0.1", p.port, p.b.new_pairing()["code"], "A", network.AGENT.identity())
+            network.PEERS.add(peer)
             peers.append(peer)
-        monkeypatch.setitem(backup.SETTINGS, "sources", [])
-        monkeypatch.setitem(backup.SETTINGS, "remote_sources", [{"pc": p["id"], "root": "docs"} for p in peers])
-        backup.scan_job()
-        assert len(backup.INDEX) == 2                                  # not one record that the other replaced
+        monkeypatch.setitem(state.SETTINGS, "sources", [])
+        monkeypatch.setitem(state.SETTINGS, "remote_sources", [{"pc": p["id"], "root": "docs"} for p in peers])
+        scan.scan_job()
+        assert len(state.INDEX) == 2                                  # not one record that the other replaced
         rig.choose_all()
-        backup.backup_job()
+        backup_service.backup_job()
         folders = sorted(p.name for p in rig.dest.iterdir() if p.is_dir() and (p / "pc-id.json").exists())
-        assert folders == sorted(["OFFICE-PC", "OFFICE-PC-c-id-0", backup.pc_folder(str(rig.dest))])
+        assert folders == sorted(["OFFICE-PC", "OFFICE-PC-c-id-0", filesystem.pc_folder(str(rig.dest))])
         assert (rig.dest / "OFFICE-PC" / "docs" / "a.txt").read_text() == "from the first PC"
         assert (rig.dest / "OFFICE-PC-c-id-0" / "docs" / "a.txt").read_text() == "from the second PC"
     finally:
@@ -364,13 +365,13 @@ def test_two_pcs_with_the_same_name_do_not_overwrite_each_other(rig, pr, tmp_pat
 
 
 def test_a_pc_cannot_take_over_the_id_of_one_already_paired(rig, pr, tmp_path):
-    first = remote.pair("127.0.0.1", pr.port, pr.b.new_pairing()["code"], "A", backup.AGENT.identity())
-    backup.PEERS.add(first)
+    first = remote.pair("127.0.0.1", pr.port, pr.b.new_pairing()["code"], "A", network.AGENT.identity())
+    network.PEERS.add(first)
     impostor = Pair(tmp_path, pc_id="b-id-1234567890", sub="x")        # same id, a different certificate
     try:
         r = rig.post("/api/peers/pair", {"host": "127.0.0.1", "port": impostor.port, "code": impostor.b.new_pairing()["code"]})
         assert r.status_code == 409 and "different identity" in r.json["error"]
-        assert backup.PEERS.get(first["id"])["fp"] == first["fp"]       # the real one is untouched
+        assert network.PEERS.get(first["id"])["fp"] == first["fp"]       # the real one is untouched
     finally:
         impostor.b.stop()
 
@@ -386,19 +387,19 @@ def test_details_sent_by_the_other_pc_are_checked(pr, tmp_path):
 
 def test_backups_of_a_forgotten_pc_stay_restorable(rig, wired, tmp_path, monkeypatch):
     wired.write("Reports/q1.txt", "quarterly")
-    backup.scan_job()
+    scan.scan_job()
     rig.choose_all()
-    backup.backup_job()
-    assert len(backup.INDEX) == 1
+    backup_service.backup_job()
+    assert len(state.INDEX) == 1
     rig.write("local.txt", "x")
-    monkeypatch.setitem(backup.SETTINGS, "sources", [str(rig.src)])
+    monkeypatch.setitem(state.SETTINGS, "sources", [str(rig.src)])
     assert rig.post("/api/peers/b-id-1234567890/forget").status_code == 200   # the PC is forgotten...
-    backup.scan_job()                                                          # ...and the next scan runs
-    assert [f["rel"] for f in backup.INDEX.values()] == ["local.txt"]
-    gone = [i for i, f in backup.GONE.items() if f.get("remote")]
+    scan.scan_job()                                                          # ...and the next scan runs
+    assert [f["rel"] for f in state.INDEX.values()] == ["local.txt"]
+    gone = [i for i, f in state.GONE.items() if f.get("remote")]
     assert len(gone) == 1                                                      # its backup is still listed, restorable
     out = tmp_path / "back"
-    assert "Restored 1 files" in backup.restore_job([{"id": gone[0], "dest": str(rig.dest)}], str(out), False)
+    assert "Restored 1 files" in restore.restore_job([{"id": gone[0], "dest": str(rig.dest)}], str(out), False)
     assert (out / "OFFICE-PC" / "docs" / "Reports" / "q1.txt").read_text() == "quarterly"
 
 
@@ -418,11 +419,11 @@ def test_organize_reads_folders_inside_its_target_and_not_its_own_output(rig, mo
     home = tmp_path / "home"
     (home / "Documents").mkdir(parents=True)
     (home / "Documents" / "report.pdf").write_text("r")
-    monkeypatch.setattr(backup, "organize_roots", lambda scope: [str(home / "Documents")])
-    assert "1 copied" in backup.organize_job("personal", str(home))           # the destination is an ancestor of the folder
+    monkeypatch.setattr(organize, "organize_roots", lambda scope: [str(home / "Documents")])
+    assert "1 copied" in organize.organize_job("personal", str(home))           # the destination is an ancestor of the folder
     outputs = sorted(str(p.relative_to(home)) for p in home.rglob("*.pdf"))
     assert len(outputs) == 2                                                   # the original and one organized copy
-    assert "0 copied" in backup.organize_job("personal", str(home))           # its own output is not read again
+    assert "0 copied" in organize.organize_job("personal", str(home))           # its own output is not read again
     assert len(list(home.rglob("*.pdf"))) == 2
 
 
@@ -438,7 +439,7 @@ def test_no_web_font_is_loaded_from_the_internet():
 def test_remote_files_appear_in_new_files_selected_and_files(rig, wired):
     wired.write("Reports/q1.txt", "q")
     wired.write("notes.txt", "n")
-    backup.scan_job()
+    scan.scan_job()
     new = rig.get("/api/review").json
     assert new["files"] == 2 and new["count"] >= 1                         # what the badge counts, the list shows
     names = sorted(i["name"] for i in new["items"])
@@ -459,10 +460,10 @@ def test_each_paired_pc_is_reported_as_online_sharing_off_removed_or_changed(rig
     assert rig.get("/api/peers").json[0]["state"] == "unknown"                 # nothing asked yet
     s = state()
     assert s["state"] == "online" and s["checked_at"]
-    real = backup.PEERS.get(pid)["fp"]
-    backup.PEERS.update(pid, fp="0" * 64)
+    real = network.PEERS.get(pid)["fp"]
+    network.PEERS.update(pid, fp="0" * 64)
     assert state()["state"] == "changed"                                       # not the PC that was paired
-    backup.PEERS.update(pid, fp=real)
+    network.PEERS.update(pid, fp=real)
     wired.b.revoke(wired.b.status()["clients"][0]["id"])
     assert state()["state"] == "removed"                                       # that PC removed this one
     wired.b.stop()
@@ -472,55 +473,55 @@ def test_each_paired_pc_is_reported_as_online_sharing_off_removed_or_changed(rig
 
 def test_a_pc_that_is_not_on_the_network_is_reported_as_unreachable(rig, wired):
     pid = "b-id-1234567890"
-    backup.PEERS.update(pid, host="10.255.255.1")                              # nothing answers there
-    backup.probe_peers({pid}, timeout=1)
-    assert backup.PEER_STATE[pid]["state"] == "offline" and "cannot be reached" in backup.PEER_STATE[pid]["text"]
+    network.PEERS.update(pid, host="10.255.255.1")                              # nothing answers there
+    network.probe_peers({pid}, timeout=1)
+    assert network.PEER_STATE[pid]["state"] == "offline" and "cannot be reached" in network.PEER_STATE[pid]["text"]
 
 
 def test_scanning_a_pc_that_stopped_sharing_says_so_and_stops_promising_its_files(rig, wired):
     wired.write("a.txt", "a")
-    backup.scan_job()
+    scan.scan_job()
     rig.choose_all()
     assert rig.get("/api/stats").json["pending_files"] == 1
     wired.b.stop()                                                             # the other PC turns sharing off
-    msg = backup.scan_job()
+    msg = scan.scan_job()
     assert "OFFICE-PC" not in msg and "not available" not in msg      # scanning this PC says nothing about the unreachable one
     assert "Scanned 0 files, 0 B" in msg and "Everything chosen is backed up" not in msg and "cannot be reached right now" in msg
     st = rig.get("/api/stats").json
     assert st["pending_files"] == 0                                            # nothing is waiting that cannot be copied
     assert st["offline_pcs"][0]["name"] == "OFFICE-PC" and st["offline_pcs"][0]["files"] == 1
-    assert "cannot be reached" in backup.backup_job() or "Nothing could be copied" in backup.backup_job()
-    assert next(iter(backup.INDEX.values()))["stale"] is True
+    assert "cannot be reached" in backup_service.backup_job() or "Nothing could be copied" in backup_service.backup_job()
+    assert next(iter(state.INDEX.values()))["stale"] is True
 
 
 def test_the_list_is_fresh_again_when_the_pc_is_back(rig, wired, monkeypatch):
     wired.write("a.txt", "a")
-    backup.scan_job()
+    scan.scan_job()
     rig.choose_all()
     wired.b.stop()
-    backup.scan_job()
-    assert next(iter(backup.INDEX.values())).get("stale")
+    scan.scan_job()
+    assert next(iter(state.INDEX.values())).get("stale")
     again = wired.b.start(host="127.0.0.1", port=wired.port, discovery=False)  # sharing is turned back on
     assert again["running"]
-    backup.scan_job()
-    f = next(iter(backup.INDEX.values()))
+    scan.scan_job()
+    f = next(iter(state.INDEX.values()))
     assert not f.get("stale") and rig.get("/api/stats").json["offline_pcs"] == [] and rig.get("/api/stats").json["pending_files"] == 1
-    assert next(iter(backup.META["remote_scans"].values()))["files"] == 1       # when and how much was last scanned
+    assert next(iter(state.META["remote_scans"].values()))["files"] == 1       # when and how much was last scanned
 
 
 def test_a_list_written_by_1_3_0_moves_to_the_new_path_form_without_losing_its_backups(rig, wired):
     wired.write("Reports/q1.txt", "quarterly")
-    backup.scan_job()
+    scan.scan_job()
     rig.choose_all()
-    backup.backup_job()
-    f = dict(next(iter(backup.INDEX.values())))
-    peer = backup.PEERS.get("b-id-1234567890")
-    old_path = backup.old_remote_key(peer, "docs") + os.sep + f["rel"]
-    old = {**f, "id": backup.fid_of(old_path), "path": old_path, "src": backup.old_remote_key(peer, "docs")}
-    backup.INDEX.clear()
-    backup.INDEX[old["id"]] = old                                              # what 1.3.0 or 1.3.1 had saved
-    backup.scan_job()
-    assert len(backup.INDEX) == 1 and not backup.GONE                          # moved, not duplicated or orphaned
-    new = next(iter(backup.INDEX.values()))
-    assert new["path"].startswith("Other PCs") and backup.status(new, [str(rig.dest)]) == "backed_up"
+    backup_service.backup_job()
+    f = dict(next(iter(state.INDEX.values())))
+    peer = network.PEERS.get("b-id-1234567890")
+    old_path = filesystem.old_remote_key(peer, "docs") + os.sep + f["rel"]
+    old = {**f, "id": filesystem.fid_of(old_path), "path": old_path, "src": filesystem.old_remote_key(peer, "docs")}
+    state.INDEX.clear()
+    state.INDEX[old["id"]] = old                                              # what 1.3.0 or 1.3.1 had saved
+    scan.scan_job()
+    assert len(state.INDEX) == 1 and not state.GONE                          # moved, not duplicated or orphaned
+    new = next(iter(state.INDEX.values()))
+    assert new["path"].startswith("Other PCs") and queries.status(new, [str(rig.dest)]) == "backed_up"
     assert rig.get("/api/review").json["files"] == 0 and rig.get("/api/selected").json["files"] == 1

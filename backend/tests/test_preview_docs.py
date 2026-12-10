@@ -2,7 +2,6 @@
 import struct
 import zlib
 
-import app as backup
 from test_preview import W, docx, info, make_zip
 
 DRAWING = ('<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="{cx}" cy="{cy}"/>'

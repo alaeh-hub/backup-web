@@ -32,7 +32,11 @@ if "--selftest" in sys.argv:
 import webview
 from werkzeug.serving import make_server
 
-import app as core
+from alaeh_backup import state
+from alaeh_backup.api import app
+from alaeh_backup.services.persistence import saver
+from alaeh_backup.services.scheduler import scheduler
+from alaeh_backup.services.lifecycle import other_windows_open
 import titlebar
 import updater
 
@@ -99,9 +103,9 @@ def main():
     port, start = choose_port()
     server = None
     if start:
-        threading.Thread(target=core.saver, daemon=True).start()
-        threading.Thread(target=core.scheduler, daemon=True).start()
-        server = make_server("127.0.0.1", port, core.app, threaded=True)
+        threading.Thread(target=saver, daemon=True).start()
+        threading.Thread(target=scheduler, daemon=True).start()
+        server = make_server("127.0.0.1", port, app, threaded=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
     else:
         threading.Thread(target=keep_alive, args=(port,), daemon=True).start()     # tell the server this window still needs it
@@ -112,10 +116,10 @@ def main():
                                 background_color="#000000", js_api=bridge, maximized=True)
     win.events.shown += lambda: bridge.theme("dark")          # black from the first frame; the page switches it if light is chosen
     # an update closes the window cleanly (so the exe's wrapper process exits too) before the installer runs
-    core.EXIT_HOOK = lambda: [w.destroy() for w in list(webview.windows)]
+    state.EXIT_HOOK = lambda: [w.destroy() for w in list(webview.windows)]
     webview.start(icon=str(ICON) if ICON.exists() else None)       # blocks until the window is closed
     if server:
-        while core.other_windows_open():              # a second window is still using this server: keep it until that one closes
+        while other_windows_open():              # a second window is still using this server: keep it until that one closes
             time.sleep(2)
         server.shutdown()
 
