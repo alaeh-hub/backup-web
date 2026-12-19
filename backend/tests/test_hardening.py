@@ -152,3 +152,19 @@ def test_token_bookkeeping_is_safe_under_parallel_logins():
     [t.start() for t in ts]
     [t.join() for t in ts]
     assert not errs and len(state.TOKENS) <= auth.MAX_TOKENS
+
+
+def test_scanning_a_paired_pc_with_many_files_does_not_crash(rig, monkeypatch):
+    from alaeh_backup.services import filesystem, network
+    peer = {"id": "p1", "name": "Other"}
+
+    class Fake:
+        def walk(self, root, rules_, maxb):
+            return iter([(f"a{i}.txt", 10, 1.7e9) for i in range(40)])      # past 16 files the progress report runs
+
+    monkeypatch.setattr(network.PEERS, "get", lambda pc: peer if pc == "p1" else None)
+    monkeypatch.setattr(filesystem, "rclient", lambda pc: Fake())
+    monkeypatch.setitem(state.SETTINGS, "remote_sources", [{"pc": "p1", "root": "Docs"}])
+    rig.write("local.txt")
+    scan.scan_job()
+    assert sum(1 for f in state.INDEX.values() if f.get("remote")) == 40

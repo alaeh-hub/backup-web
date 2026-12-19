@@ -63,175 +63,195 @@ def scan_total(expected, count):
         return 0
     return expected if count < expected else int(count * 1.15) + 1
 
-def scan_job():
-    match = rules.compile_rules(rules.rules())
-    skip_rules = skipped_dirs()
-    maxb = int(state.SETTINGS["max_size_mb"]) * 1048576
-    skipdirs = {os.path.normcase(os.path.abspath(d)) for d in state.SETTINGS["destinations"]}
-    srcs = filesystem.sources()
-    if not srcs and not state.SETTINGS.get("remote_sources"):
-        raise RuntimeError("No folders are set to be scanned. Turn on 'Scan the whole PC' or add a folder in Settings.")
-    lab = queries.labels(srcs)
-    auto = state.SETTINGS.get("new_files") == "include"
-    expected = int(state.META.get("last_scan_count") or len(state.INDEX) or 0)   # the last scan's size drives the progress estimate
-    jobs.job_phase("Scanning", total=expected, unit="files", message="Scanning...", estimate=True)
-    new, keep_src, count, failed = {}, set(), 0, []
-    tick = [time.monotonic()]
+class _Scan:
+    """One scan run: walks the local folders and paired PCs, then merges the result into the file list."""
 
-    def scanned(where):
-        # By time, not by count: a scan of a few hundred files (a small folder, another PC on the network) must move
-        # the bar too. Reporting every 2000 (later 500) files left it at 0% until the scan was over.
+    def __init__(self, srcs):
+        self.srcs = srcs
+        self.match = rules.compile_rules(rules.rules())
+        self.skip_rules = skipped_dirs()
+        self.maxb = int(state.SETTINGS["max_size_mb"]) * 1048576
+        self.skipdirs = {os.path.normcase(os.path.abspath(d)) for d in state.SETTINGS["destinations"]}
+        self.auto = state.SETTINGS.get("new_files") == "include"
+        self.expected = int(state.META.get("last_scan_count") or len(state.INDEX) or 0)
+        self.new, self.keep_src, self.failed = {}, set(), []
+        self.reached = set(srcs)
+        self.moved = set()
+        self.count = 0
+        self._tick = time.monotonic()
+
+    def progress(self, where):
+        """Report by time, not count, so small scans move the bar too."""
         now = time.monotonic()
-        if now - tick[0] >= SCAN_TICK:
-            tick[0] = now
-            jobs.job_progress(count, total=scan_total(expected, count), message=f"Scanned {count:,} files...", current=where, files_done=count)
-    sep = os.sep
-    for src in srcs:
-        root = Path(src)
-        nsrc = os.path.normcase(os.path.abspath(src))
-        if any(nsrc == d or nsrc.startswith(d.rstrip(os.sep) + os.sep) for d in skipdirs):
-            persistence.log("warn", "scan", f"Skipped {src}: it is the backup drive or a folder inside it. Choose a folder outside the backup location.")
-            continue                      # the backup drive, or a folder inside it, is never scanned
-        if not root.is_dir():
-            persistence.log("warn", "scan", f"Source not found, keeping its old list: {src}")
-            keep_src.add(src)
-            continue
-        label = lab.get(src) or "root"
-        stack = [(str(root), "")]
-        seen = 0
+        if now - self._tick >= SCAN_TICK:
+            self._tick = now
+            jobs.job_progress(self.count, total=scan_total(self.expected, self.count), message=f"Scanned {self.count:,} files...",
+                              current=where, files_done=self.count)
+
+    def record(self, i, p, src, label, rel, size, mtime, old, **extra):
+        keep = bool(old and old.get("backed"))                 # a backed-up file keeps the label and path its copy is filed under
+        barred = not old and in_skipped(p, self.skip_rules)    # new inside a skipped folder: stays skipped
+        return {"id": i, "path": p, "src": src, "label": old["label"] if keep else label, "rel": old["rel"] if keep else rel,
+                "size": size, "mtime": mtime, **extra,
+                "selected": old["selected"] if old else int(self.auto and not barred),
+                "reviewed": old.get("reviewed", True) if old else (self.auto or barred),
+                "backed": old.get("backed", {}) if old else {}}
+
+    def is_skipped_name(self, name, rel):
+        return self.match(name.lower(), rel.replace(os.sep, "/").lower())
+
+    def unique_id(self, p):
+        i = filesystem.fid_of(p)
+        while i in self.new and self.new[i]["path"] != p:     # two paths with the same short id
+            i = hashlib.sha1((i + p).encode("utf8", "surrogatepass")).hexdigest()[:12]
+        return i
+
+    def walk_local(self, src, label):
+        stack, seen = [(src, "")], 0
         while stack:
             jobs.check_cancel()
             dp, reld = stack.pop()
             try:
                 it = os.scandir(dp)
             except OSError:
-                failed.append(os.path.normcase(dp))     # could not be listed: its old records are kept below
+                self.failed.append(os.path.normcase(dp))      # unreadable: its old records are kept
                 continue
             with it:
                 for e in it:
                     seen += 1
                     if seen % 1000 == 0:
-                        jobs.check_cancel()                 # one huge flat folder must not outlast Cancel
-                    name = e.name
-                    rel = reld + sep + name if reld else name
-                    try:
-                        if e.is_dir(follow_symlinks=False):
-                            if getattr(e, "is_junction", lambda: False)() or match(name.lower(), rel.replace(sep, "/").lower()):
-                                continue
-                            if skipdirs and os.path.normcase(os.path.abspath(e.path)) in skipdirs:
-                                continue
-                            stack.append((e.path, rel))
-                            continue
-                        if match(name.lower(), rel.replace(sep, "/").lower()):
-                            continue
-                        if e.is_symlink():
-                            continue                   # a link could pull another file's content into the backup
-                        st = e.stat()          # on Windows the size and date come with the folder listing: no extra call
-                    except OSError:
-                        continue
-                    if maxb and st.st_size > maxb:
-                        continue
-                    p = e.path
-                    i = filesystem.fid_of(p)
-                    while i in new and new[i]["path"] != p:        # two paths with the same short id
-                        i = hashlib.sha1((i + p).encode("utf8", "surrogatepass")).hexdigest()[:12]
-                    if i in new:
-                        continue                       # the same file under two overlapping folders: the first one wins
-                    old = state.INDEX.get(i)
-                    keep = bool(old and old.get("backed"))      # its copy is filed under the old label and path: keep them
-                    barred = not old and in_skipped(p, skip_rules)     # new inside a folder the user skipped: stays skipped
-                    new[i] = {"id": i, "path": p, "src": src, "label": old["label"] if keep else label,
-                              "rel": old["rel"] if keep else rel,
-                              "size": st.st_size, "mtime": st.st_mtime, "atime": st.st_atime,
-                              "selected": old["selected"] if old else int(auto and not barred),
-                              "reviewed": old.get("reviewed", True) if old else (auto or barred),
-                              "backed": old.get("backed", {}) if old else {}}
-                    count += 1
-                    if count % 16 == 0:
-                        scanned(dp)
-    scanned = set(srcs)
-    moved_all = set()
-    for rs in state.SETTINGS.get("remote_sources", []):          # folders of other paired PCs, read over the network
-        peer = network.PEERS.get(rs.get("pc", ""))
-        if not peer:
-            continue
-        rroot = rs["root"]
-        key = filesystem.remote_key(peer, rroot)
-        rlabel = filesystem.remote_label(rroot)
-        rnew, rfailed, refused, moved = {}, [], 0, set()
-        old_key = filesystem.old_remote_key(peer, rroot)
-        jobs.job_progress(count, message=f"Scanning {peer['name']} ({rroot})...", current=f"{peer['name']}: {rroot}")
+                        jobs.check_cancel()
+                    rel = reld + os.sep + e.name if reld else e.name
+                    entry = self.visit(e, rel, stack)
+                    if entry:
+                        self.add_local(e.path, src, label, rel, entry)
+                        if self.count % 16 == 0:
+                            self.progress(dp)
+
+    def visit(self, e, rel, stack):
+        """Queue a folder, or return the stat of a file worth recording."""
         try:
-            for item in filesystem.rclient(peer["id"]).walk(rroot, rules.rules(), maxb):
+            if e.is_dir(follow_symlinks=False):
+                junction = getattr(e, "is_junction", lambda: False)()
+                if not junction and not self.is_skipped_name(e.name, rel) and os.path.normcase(os.path.abspath(e.path)) not in self.skipdirs:
+                    stack.append((e.path, rel))
+                return None
+            if self.is_skipped_name(e.name, rel) or e.is_symlink():    # a link could pull another file's content into the backup
+                return None
+            st = e.stat()
+        except OSError:
+            return None
+        return None if self.maxb and st.st_size > self.maxb else st
+
+    def add_local(self, p, src, label, rel, st):
+        i = self.unique_id(p)
+        if i in self.new:
+            return                                         # same file under two overlapping folders: the first wins
+        self.new[i] = self.record(i, p, src, label, rel, st.st_size, st.st_mtime, state.INDEX.get(i), atime=st.st_atime)
+        self.count += 1
+
+    def walk_local_sources(self):
+        labels = queries.labels(self.srcs)
+        for src in self.srcs:
+            nsrc = os.path.normcase(os.path.abspath(src))
+            if any(nsrc == d or nsrc.startswith(d.rstrip(os.sep) + os.sep) for d in self.skipdirs):
+                persistence.log("warn", "scan", f"Skipped {src}: it is the backup drive or a folder inside it. Choose a folder outside the backup location.")
+            elif not Path(src).is_dir():
+                persistence.log("warn", "scan", f"Source not found, keeping its old list: {src}")
+                self.keep_src.add(src)
+            else:
+                self.walk_local(str(Path(src)), labels.get(src) or "root")
+
+    def walk_remote_sources(self):
+        for rs in state.SETTINGS.get("remote_sources", []):
+            peer = network.PEERS.get(rs.get("pc", ""))
+            if peer:
+                self.walk_remote(peer, rs["root"])
+
+    def walk_remote(self, peer, root):
+        key, label = filesystem.remote_key(peer, root), filesystem.remote_label(root)
+        old_key = filesystem.old_remote_key(peer, root)
+        rnew, rfailed, refused, moved = {}, [], 0, set()
+        where = f"{peer['name']}: {root}"
+        jobs.job_progress(self.count, message=f"Scanning {peer['name']} ({root})...", current=where)
+        try:
+            for item in filesystem.rclient(peer["id"]).walk(root, rules.rules(), self.maxb):
                 jobs.check_cancel()
                 if item[0] == "!":
-                    rfailed.append(os.path.normcase(key + sep + item[1].replace("/", sep)))
+                    rfailed.append(os.path.normcase(key + os.sep + item[1].replace("/", os.sep)))
                     continue
                 rel_s, size, mtime = item
                 if filesystem.clean_remote_rel(rel_s) is None or not isinstance(size, int) or not isinstance(mtime, (int, float)) or size < 0:
-                    refused += 1                               # not a file name this PC will ever write to
+                    refused += 1                           # not a file name this PC will ever write to
                     continue
-                rel = rel_s.replace("/", sep)
-                p = key + sep + rel
+                rel = rel_s.replace("/", os.sep)
+                p = key + os.sep + rel
                 i = filesystem.fid_of(p)
                 if i in rnew:
                     continue
                 old = state.INDEX.get(i)
-                if old is None:                                    # a list written by 1.3.0 or 1.3.1 moves to the new form
-                    oid = filesystem.fid_of(old_key + sep + rel)
+                if old is None:                            # a list written by 1.3.0 or 1.3.1 moves to the new form
+                    oid = filesystem.fid_of(old_key + os.sep + rel)
                     old = state.INDEX.get(oid)
                     if old is not None:
                         moved.add(oid)
-                keep = bool(old and old.get("backed"))
-                barred = not old and in_skipped(p, skip_rules)
-                rnew[i] = {"id": i, "path": p, "src": key, "label": old["label"] if keep else rlabel,
-                           "rel": old["rel"] if keep else rel, "size": size, "mtime": mtime,
-                           "selected": old["selected"] if old else int(auto and not barred),
-                           "reviewed": old.get("reviewed", True) if old else (auto or barred),
-                           "backed": old.get("backed", {}) if old else {},
-                           "remote": {"pc": peer["id"], "root": rroot, "rel": rel_s, "name": peer["name"]}}
-                count += 1
-                if count % 16 == 0:
-                    scanned(f"{peer['name']}: {rroot}")
+                rnew[i] = self.record(i, p, key, label, rel, size, mtime, old, remote={"pc": peer["id"], "root": root, "rel": rel_s, "name": peer["name"]})
+                self.count += 1
+                if self.count % 16 == 0:
+                    self.progress(where)
         except remote.RemoteError as e:
             peer_state = network.set_peer_state(peer["id"], network.kind_state(e.kind))
-            why = network.STATE_TEXT[peer_state].rstrip(".")
-            persistence.log("warn", "scan", f"Could not scan {peer['name']} ({rroot}): {why}. Its list is kept from the last scan.")
-            keep_src.add(key)
-            continue
+            persistence.log("warn", "scan", f"Could not scan {peer['name']} ({root}): {network.STATE_TEXT[peer_state].rstrip('.')}. Its list is kept from the last scan.")
+            self.keep_src.add(key)
+            return
         network.set_peer_state(peer["id"], "online")
-        state.META.setdefault("remote_scans", {})[f"{peer['id']}/{rroot}"] = {"at": time.time(), "files": len(rnew), "bytes": sum(f["size"] for f in rnew.values())}
-        moved_all.update(moved)
+        state.META.setdefault("remote_scans", {})[f"{peer['id']}/{root}"] = {"at": time.time(), "files": len(rnew), "bytes": sum(f["size"] for f in rnew.values())}
         if refused:
-            persistence.log("warn", "scan", f"{peer['name']} ({rroot}) sent {refused} file names that were refused as unsafe.")
-        new.update(rnew)
-        failed.extend(rfailed)
-        scanned.add(key)
-    adopted = adopt_known(new)
-    with state.LOCK:
-        for i, f in state.INDEX.items():
-            if i in moved_all:
-                continue                                   # carried over to its new form above
-            if i in new:                                   # keep any choice made while the scan was running
-                cur = new[i]
-                cur["selected"], cur["reviewed"], cur["backed"] = f["selected"], f.get("reviewed", True), f.get("backed", {})
-            elif f["src"] in keep_src or any(os.path.normcase(f["path"]).startswith(p + os.sep) for p in failed):
-                if f.get("remote") and f["src"] in keep_src:
-                    f["stale"] = True                      # from the last scan of a PC that cannot be reached now
-                new[i] = f                                 # could not be read this time: keep it as it was
-            elif f.get("backed") and (f["src"] in scanned or f.get("remote")):
-                state.GONE[i] = f                                # deleted from the PC, but the backup copy stays restorable
-        for i in new:
-            state.GONE.pop(i, None)
-        state.INDEX.clear()
-        state.INDEX.update(new)
-        persistence.mark()
+            persistence.log("warn", "scan", f"{peer['name']} ({root}) sent {refused} file names that were refused as unsafe.")
+        self.moved |= moved
+        self.new.update(rnew)
+        self.failed.extend(rfailed)
+        self.reached.add(key)
+
+    def merge(self):
+        """Swap the new list in, keeping choices made during the scan and the records of anything that could not be read."""
+        new = self.new
+        with state.LOCK:
+            for i, f in state.INDEX.items():
+                if i in self.moved:
+                    continue
+                if i in new:
+                    cur = new[i]
+                    cur["selected"], cur["reviewed"], cur["backed"] = f["selected"], f.get("reviewed", True), f.get("backed", {})
+                elif f["src"] in self.keep_src or any(os.path.normcase(f["path"]).startswith(p + os.sep) for p in self.failed):
+                    if f.get("remote") and f["src"] in self.keep_src:
+                        f["stale"] = True                  # from the last scan of a PC that cannot be reached now
+                    new[i] = f
+                elif f.get("backed") and (f["src"] in self.reached or f.get("remote")):
+                    state.GONE[i] = f                      # deleted from the PC, but the backup copy stays restorable
+            for i in new:
+                state.GONE.pop(i, None)
+            state.INDEX.clear()
+            state.INDEX.update(new)
+            persistence.mark()
+
+
+def scan_job():
+    srcs = filesystem.sources()
+    if not srcs and not state.SETTINGS.get("remote_sources"):
+        raise RuntimeError("No folders are set to be scanned. Turn on 'Scan the whole PC' or add a folder in Settings.")
+    run = _Scan(srcs)
+    jobs.job_phase("Scanning", total=run.expected, unit="files", message="Scanning...", estimate=True)
+    run.walk_local_sources()
+    run.walk_remote_sources()
+    adopted = adopt_known(run.new)
+    run.merge()
     persistence.write_json("gone.json", state.GONE)
     state.META["last_scan"] = time.time()
-    state.META["last_scan_count"] = count
+    state.META["last_scan_count"] = run.count
     persistence.write_json("meta.json", state.META)
-    total = sum(f["size"] for f in new.values() if not f.get("stale"))     # files of a PC that was not reached are not counted as scanned
-    msg = f"Scanned {count:,} files, {formatting.fmt(total)} in total. " + scan_summary()
+    total = sum(f["size"] for f in run.new.values() if not f.get("stale"))
+    msg = f"Scanned {run.count:,} files, {formatting.fmt(total)} in total. " + scan_summary()
     if adopted:
         msg += (f" {adopted:,} of the new files are already on the backup drive from another PC: they were added to your backup "
                 "list, and the next backup links to those copies without writing them again.")
