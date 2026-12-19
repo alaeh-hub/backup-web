@@ -29,7 +29,7 @@ def get_settings():
 @bp.post('/api/settings')
 def set_settings():
     try:
-        s = settings.clean_settings(request.json or {})
+        s = settings.clean_settings(request.get_json(silent=True) or {})
     except (ValueError, TypeError) as e:
         return jsonify(error=str(e)), 400
     with state.LOCK:
@@ -41,7 +41,7 @@ def set_settings():
 
 @bp.post('/api/rules/test')
 def rules_test():
-    path = str((request.json or {}).get("path") or "").strip()
+    path = str((request.get_json(silent=True) or {}).get("path") or "").strip()
     if not path or len(path) > 1000:
         return jsonify(error="Type or paste the path of a file or folder."), 400
     return jsonify(explain.explain_skip(path))
@@ -49,7 +49,7 @@ def rules_test():
 @bp.post('/api/destinations/use-new')
 def use_new_drive_route():
     """Accept the drive that is now on a backup location in place of the one remembered there."""
-    d = str((request.json or {}).get("path") or "")
+    d = str((request.get_json(silent=True) or {}).get("path") or "")
     if d not in state.SETTINGS["destinations"]:
         return jsonify(error="That is not one of the backup drives."), 400
     if state.JOB["state"] == "running":
@@ -64,8 +64,7 @@ def use_new_drive_route():
 
 @bp.get('/api/pc/preview')
 def pc_name_preview():
-    """What a name would become on the drive, while it is being typed: the tidied name, the folder, and whether another PC
-    already has a folder with that name."""
+    """What a name would become on the drive, while it is being typed: the tidied name, the folder, and whether another PC already has a folder with that name."""
     try:
         name = filesystem.clean_pc_name(request.args.get("name", ""))
     except ValueError as e:
@@ -75,10 +74,9 @@ def pc_name_preview():
 
 @bp.post('/api/pc/name')
 def set_pc_name():
-    """Name this PC (the first time) or rename it. The name is what the app and other PCs show, and the folder this PC
-    gets on the backup drive follows it."""
+    """Name this PC (the first time) or rename it."""
     try:
-        name = filesystem.clean_pc_name((request.json or {}).get("name"))
+        name = filesystem.clean_pc_name((request.get_json(silent=True) or {}).get("name"))
     except ValueError as e:
         return jsonify(error=str(e)), 400
     old = state.PC["name"]
@@ -144,7 +142,7 @@ def drives():
 
 @bp.post('/api/sources/whole-pc')
 def whole_pc():
-    """Scan every internal drive. A destination folder inside a drive is skipped by the scan itself."""
+    """Scan every internal drive."""
     src = filesystem.fixed_drives()
     state.SETTINGS["sources"] = src
     persistence.write_json("settings.json", state.SETTINGS)

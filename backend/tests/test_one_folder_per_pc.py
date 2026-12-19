@@ -1,7 +1,4 @@
-"""One folder per PC on the shared drive, whichever PC does the backing up.
-
-PC A backs up itself and PC B over the network. Later PC B backs itself up from the same drive. B's files must be found
-where A put them (B's own folder), so nothing is stored twice and the Devices list shows one backup per PC."""
+"""One folder per PC on the shared drive, whichever PC does the backing up."""
 import json
 import os
 from alaeh_backup import state

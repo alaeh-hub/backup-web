@@ -21,7 +21,7 @@ def next_run():
     return None
 
 def scheduled_scan():
-    """The scheduled job: scan only. Nothing is copied, so a backup drive on an internal disk never fills up on its own."""
+    """The scheduled job: scan only."""
     out = "Scheduled scan: " + scan.scan_job()
     persistence.log("info", "schedule", out)
     jobs.notify(out)

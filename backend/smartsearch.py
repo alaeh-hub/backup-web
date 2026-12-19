@@ -1,16 +1,4 @@
-"""Smart search shared by the file list, Restore and the log.
-
-What a person can type:
-  report 2025        every word must match, in any order, anywhere in the path (case and accents are ignored)
-  "tax return"       a quoted phrase must match exactly
-  -backup            leave out anything that has this word
-  .pdf  or ext:pdf   only that file type (ext:pdf,docx allows several)
-  type:spreadsheet   a kind of file: documents, spreadsheets, presentations, images, videos, audio, archives, code,
-                     programs and more (type:images,pdf mixes kinds and extensions)
-  >10mb  <1gb  size>500kb   only files bigger or smaller than that
-  level:error        for the log: info, warn or error
-When nothing matches, the search is run again forgiving one or two typos (reprot finds report).
-"""
+"""Smart search shared by the file list, Restore and the log."""
 import re
 import unicodedata
 
@@ -19,8 +7,7 @@ _SIZE = re.compile(r"^(?:size)?([<>]=?)(\d+(?:\.\d+)?)\s*(b|kb|mb|gb|tb|k|m|g|t)
 _UNIT = {"": 1, "b": 1, "k": 1e3, "kb": 1e3, "m": 1e6, "mb": 1e6, "g": 1e9, "gb": 1e9, "t": 1e12, "tb": 1e12}
 _WORD = re.compile(r"[a-z0-9]+")
 
-# Kinds of file and the words that name them. The icons in the app use the same lists (frontend/src/kinds.json; a test keeps
-# the two copies identical), so a file that shows a blue "docx" icon is a "document" here.
+# Kinds of file and the words that name them.
 KINDS = {
     "pdf": "pdf",
     "doc": "doc docx dot dotx odt rtf pages wps",
@@ -40,7 +27,7 @@ KINDS = {
     "font": "ttf otf woff woff2",
 }
 KINDS = {k: v.split() for k, v in KINDS.items()}
-# A word names one or more kinds. A bare extension (pdf, zip, doc, txt, exe) is never a word: it still means just that extension.
+# A word names one or more kinds.
 WORDS = {}
 for _kinds, _words in (
     ("doc pdf txt", "document documents docs"), ("doc", "word"), ("xls", "spreadsheet spreadsheets sheet sheets excel"),
@@ -55,8 +42,7 @@ for _kinds, _words in (
 
 
 def expand_types(value):
-    """The extensions a type: or ext: value stands for. Kind words (spreadsheet, images) expand to every extension of
-    that kind; anything else is taken as an extension. Comma-separated values mix both."""
+    """The extensions a type: or ext: value stands for."""
     out = set()
     for item in norm(value).split(","):
         item = item.strip(" .")

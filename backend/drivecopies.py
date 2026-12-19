@@ -1,11 +1,4 @@
-"""Find a copy of a file that another PC already put on the backup drive.
-
-Several PCs can back up to the same drive. Each PC has its own folder there (marked by a pc-id.json), so the same
-document would be stored once per PC. Before a PC writes a file, it asks this catalog whether a copy with the same
-content (SHA-256) already exists in another PC's folder. If so, the app links to it instead of writing it again.
-
-Only the folders of other PCs are read. Nothing here ever writes to, moves or deletes a file on the drive.
-"""
+"""Find a copy of a file that another PC already put on the backup drive."""
 from __future__ import annotations
 
 import hashlib
@@ -20,8 +13,7 @@ MIN_SIZE = 1                        # an empty file has no content worth sharing
 
 
 def other_pc_folders(dest, own: str, include_own: bool = False) -> list[str]:
-    """Folders on `dest` that belong to another PC (they hold a pc-id.json). `include_own` adds this PC's own folder, for
-    when other PCs have also written into it (they back this PC up over the network): its files are then not all ours."""
+    """Folders on `dest` that belong to another PC (they hold a pc-id.json)."""
     out = []
     try:
         entries = list(os.scandir(dest))
@@ -60,7 +52,7 @@ def _hash(path: str, gz: bool) -> str | None:
 
 
 class Catalog:
-    """What the other PCs stored on one drive, looked up by size first and content second. Built on first use."""
+    """What the other PCs stored on one drive, looked up by size first and content second."""
 
     def __init__(self, dest, own: str, cancel=None, include_own: bool = False):
         self.dest, self.own, self.cancel = str(dest), own, cancel
@@ -132,8 +124,7 @@ class Catalog:
         return known
 
     def seen(self, name: str, size: int, mtime: float) -> bool:
-        """True when another PC stored a file with this name, size and modified time (a quick look, no content is read).
-        It only suggests that a copy exists; the backup itself confirms the content before it reuses anything."""
+        """True when another PC stored a file with this name, size and modified time (a quick look, no content is read)."""
         if not self.usable or size < MIN_SIZE:
             return False
         if not hasattr(self, "_known"):

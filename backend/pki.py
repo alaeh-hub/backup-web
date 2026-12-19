@@ -1,7 +1,4 @@
-"""Identity of this PC for wireless backup: a self-signed certificate and key, plus the TLS contexts built from it.
-
-Nothing here trusts a certificate authority. Two PCs trust each other only after pairing, by remembering each
-other's certificate fingerprint (SHA-256 of the DER bytes)."""
+"""Identity of this PC for wireless backup: a self-signed certificate and key, plus the TLS contexts built from it."""
 import datetime, hashlib, os, secrets, ssl
 from pathlib import Path
 
@@ -63,8 +60,7 @@ class Identity:
 
 
 def server_context(identity, trusted_pems):
-    """TLS for the agent. A client certificate is optional at the handshake, but if one is shown it must be one of
-    `trusted_pems` (the paired PCs); whether a request without one may do anything is decided by the agent itself."""
+    """TLS for the agent."""
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(identity.cert_file, identity.key_file)
@@ -74,8 +70,7 @@ def server_context(identity, trusted_pems):
 
 
 def client_context(identity=None):
-    """TLS for the PC that connects. The server's certificate is not checked against a CA or a host name: the caller
-    compares its fingerprint with the one remembered at pairing before sending anything."""
+    """TLS for the PC that connects."""
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.check_hostname = False

@@ -14,7 +14,7 @@ def set_peer_state(pid, state):
     return state
 
 def probe_peers(ids=None, timeout=3):
-    """Ask each paired PC (in parallel) whether it is there and sharing. Fast: a few seconds at most."""
+    """Ask each paired PC (in parallel) whether it is there and sharing."""
     peers = [p for p in PEERS.all() if ids is None or p["id"] in ids]
 
     def one(p):

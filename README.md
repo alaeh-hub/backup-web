@@ -176,8 +176,12 @@ Not covered yet: the internet (use a VPN), files other programs keep open, and s
     npm ci
     npm run dev        # http://localhost:5174, proxies /api to the backend on 5001
     npm run build      # type check and production build into frontend/dist
+    npm test           # unit tests (Vitest)
+    npm run lint       # ESLint
+    npm run format     # Prettier (format:check only checks)
 
-The backend entry point is `backend/app.py`, a small compatibility shim for the command line and desktop launcher.
+The backend entry point is `backend/app.py` (the server and the exe); the root `app.py` is only the development launcher.
+Styles live in `frontend/src/styles/`, one file per area, loaded in order by `index.css`.
 `backend/alaeh_backup/state.py` owns shared mutable settings and indexes. `services/` holds the focused backup, scan,
 filesystem, persistence, query, network, and lifecycle modules; services import each other directly. `api/` defines Flask
 blueprints by feature, while `runtime.py` only starts the server and background workers. The other top-level backend modules
@@ -210,7 +214,9 @@ tab to get the files as a downloadable artifact. See `docs/AGENTS.md` for the ru
 ### Continuous integration
 
 Continuous integration (`.github/workflows/ci.yml`) runs the backend tests on Linux and Windows, and the
-frontend type check, build and a dependency audit, on every push to `main` and every pull request.
+frontend lint, formatting check, unit tests, type check, build and a dependency audit, on every push to `main` and every pull request.
+
+In Settings, **Copy diagnostics** puts the version, counts and recent warnings on the clipboard for a bug report; paths are shortened and the webhook address is never included.
 
 ## Not included
 

@@ -1,1 +1,1 @@
-"""Ala Eh! File Backup application package."""
+"""Ala Eh!"""

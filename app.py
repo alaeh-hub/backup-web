@@ -1,8 +1,4 @@
-"""Ala Eh! File Backup launcher: `py app.py` starts the Flask backend AND the React/TypeScript
-frontend (Vite dev server, hot reload) together, opens the browser, and stops both on Ctrl+C.
-
-Env: FRONTEND_PORT [5174], BACKUP_PORT [5001], NO_BROWSER=1 to skip opening the browser.
-"""
+"""Ala Eh!"""
 import os, shutil, subprocess, sys, time, webbrowser
 from pathlib import Path
 

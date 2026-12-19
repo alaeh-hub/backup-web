@@ -37,7 +37,7 @@ def verify():
 
 @bp.post('/api/restore')
 def restore():
-    b = request.json or {}
+    b = request.get_json(silent=True) or {}
     items = b.get("items") or []
     if not items:
         return jsonify(error="Nothing selected to restore"), 400

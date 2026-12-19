@@ -42,9 +42,7 @@ def trusted(url):
 
 
 def fetch_latest(opener=urllib.request.urlopen):
-    """The release with the highest version number that has the installer: {version, page, notes, url, size, sha256}.
-    GitHub's own "latest" is the most recently published one, which is not always the highest version, and a PC that
-    skipped versions must still jump straight to the newest."""
+    """The release with the highest version number that has the installer: {version, page, notes, url, size, sha256}."""
     req = urllib.request.Request(API + f"?per_page={MAX_RELEASES}", headers={"Accept": "application/vnd.github+json", "User-Agent": "ala-eh-backup-updater"})
     with opener(req, timeout=8) as r:
         releases = json.loads(r.read().decode("utf8"))
@@ -74,7 +72,7 @@ def fetch_latest(opener=urllib.request.urlopen):
 
 
 def download(release, opener=urllib.request.urlopen):
-    """Save the installer to a temp folder and check it is the file GitHub announced. Returns its path."""
+    """Save the installer to a temp folder and check it is the file GitHub announced."""
     if not release.get("url"):
         raise RuntimeError("This release has no installer attached.")
     for old in Path(tempfile.gettempdir()).glob("ala-eh-update-*"):       # leftovers of earlier updates
@@ -100,10 +98,7 @@ def download(release, opener=urllib.request.urlopen):
 
 
 def hidden():
-    """How the helper is started so that no window ever shows. It gets a console of its own that is never shown
-    (CREATE_NO_WINDOW), and ping and taskkill, which it runs, share it. It must NOT be DETACHED_PROCESS: a detached
-    cmd has no console at all, so every console program it starts opens a new, visible window (the 'ping' window
-    that flashed up during updates before 1.10.0)."""
+    """How the helper is started so that no window ever shows."""
     if os.name != "nt":
         return {}
     si = subprocess.STARTUPINFO()
@@ -113,11 +108,7 @@ def hidden():
 
 
 def run_installer(path, exe=None):
-    """Hand over to a detached helper: it waits for this app to answer the browser, kills every AlaEhBackup.exe
-    (the PyInstaller exe is a wrapper plus the app, and a leftover wrapper would lock the file the installer
-    replaces), then runs the installer silently. The installer reopens the app when it is done.
-    No /T on taskkill: this helper is a CHILD of the app, and killing the process tree would kill the helper itself
-    before it starts the installer (this is exactly what broke the 1.2.3-1.2.5 updates)."""
+    """Hand over to a detached helper: it waits for this app to answer the browser, kills every AlaEhBackup.exe (the PyInstaller exe is a wrapper plus the app, and a leftover wrapper would lock the file the installer replaces), then runs the installer silently."""
     exe = exe or (Path(sys.executable).name if getattr(sys, "frozen", False) else "AlaEhBackup.exe")
     if not re.fullmatch(r"[\w. -]+\.exe", exe) or any(c in str(path) for c in '"&|<>^%\r\n'):
         raise RuntimeError("Refusing to run an installer with an unsafe file name.")   # both go into a cmd.exe line

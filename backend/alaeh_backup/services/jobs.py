@@ -16,8 +16,7 @@ def job_set(**kw):
         state.JOB.update(kw)
 
 def time_left(done, total, elapsed, rate):
-    """Seconds left for `total - done`, or None while there is too little to go on. Blends the recent speed with the
-    average since the phase began, so one slow or fast moment does not swing the estimate."""
+    """Seconds left for `total - done`, or None while there is too little to go on."""
     if total <= 0 or done <= 0 or elapsed < 2:
         return None
     if done >= total:
@@ -39,7 +38,7 @@ def job_phase(phase, total=0, unit="files", message=None, files_total=0, estimat
         state._SPEED.update(t0=now, t=now, done=0, rate=0.0)
 
 def job_progress(done, message=None, current=None, files_done=None, total=None):
-    """Report progress in the phase's unit. The speed is sampled at most twice a second and smoothed."""
+    """Report progress in the phase's unit."""
     now = time.time()
     with state.LOCK:
         if total is not None:

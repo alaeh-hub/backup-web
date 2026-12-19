@@ -1,8 +1,4 @@
-"""Draws the installer's wizard images (black + yellow, from app.ico) into installer/assets/*.bmp.
-
-Run from anywhere:  python installer/make_images.py      (needs Pillow; only needed when the artwork changes,
-the generated .bmp files are committed so the build itself does not depend on this script).
-"""
+"""Draws the installer's wizard images (black + yellow, from app.ico) into installer/assets/*.bmp."""
 import os
 import sys
 from PIL import Image, ImageDraw, ImageFont

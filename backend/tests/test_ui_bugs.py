@@ -7,8 +7,7 @@ import agent as agent_mod
 from alaeh_backup import state
 from alaeh_backup.services import backup as backup_service, jobs, rules, scan
 def test_a_first_scan_does_not_claim_to_be_almost_done(rig, monkeypatch):
-    """With no last scan to compare with, the total was set to the count found so far: the bar said 99%, "almost done",
-    for the whole first scan."""
+    """With no last scan to compare with, the total was set to the count found so far: the bar said 99%, "almost done", for the whole first scan."""
     for i in range(40):
         rig.write(f"f{i}.txt")
     monkeypatch.setattr(scan, "SCAN_TICK", 0)
@@ -72,8 +71,7 @@ def test_a_backup_never_counts_past_its_total_when_a_file_grew(rig, monkeypatch)
 
 
 def test_removing_a_shared_folder_keeps_the_others_labels(tmp_path):
-    """Labels were rebuilt from scratch, so removing the first "Documents" turned "Documents_2" into "Documents": the other
-    PC, which chose folders by label, then read a different folder."""
+    """Labels were rebuilt from scratch, so removing the first "Documents" turned "Documents_2" into "Documents": the other PC, which chose folders by label, then read a different folder."""
     one, two = tmp_path / "c" / "Documents", tmp_path / "d" / "Documents"
     one.mkdir(parents=True)
     two.mkdir(parents=True)

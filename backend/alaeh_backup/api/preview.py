@@ -67,8 +67,7 @@ def preview_info(i):
 
 @bp.get('/api/preview/<i>/part')
 def preview_part(i):
-    """One picture from inside a Word, PowerPoint or Excel file, for the preview to draw in the page. Only pictures under the
-    document's media folder, only picture types, size-limited, and served in a sandbox."""
+    """One picture from inside a Word, PowerPoint or Excel file, for the preview to draw in the page."""
     f = state.INDEX.get(i) or state.GONE.get(i)
     if not f:
         return jsonify(error="Unknown file"), 404
@@ -107,8 +106,7 @@ def preview_part(i):
 
 @bp.get('/api/preview/<i>/raw')
 def preview_raw(i):
-    """The file's own bytes, for the browser to show (images, PDF, video, audio only). Never an HTML or script type, and
-    everything but a PDF is served in a sandbox, so even an SVG with a script in it cannot run."""
+    """The file's own bytes, for the browser to show (images, PDF, video, audio only)."""
     f = state.INDEX.get(i) or state.GONE.get(i)
     if not f:
         return jsonify(error="Unknown file"), 404

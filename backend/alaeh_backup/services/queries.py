@@ -95,7 +95,7 @@ def preset_wants(preset, f):
     return bool(parts & preset["folders"])
 
 def labels(srcs=None):
-    """A folder name on the backup drive for each scanned folder. Never '.', '..' or a Windows device name."""
+    """A folder name on the backup drive for each scanned folder."""
     out, used = {}, set()
     for s in (srcs if srcs is not None else filesystem.sources()):
         base = Path(s).name or s.replace(":", "").strip("\\/") or "root"
@@ -206,9 +206,7 @@ def _explore(path):
                 "review": not f.get("reviewed", True), "status": status(f, ds)} for f in rows])
 
 def _collapsed(pred, pc=None):
-    """The files matching `pred`, collapsed: a folder where every file matches is one item (open it to look
-    inside); matching files that sit in a mixed folder are listed one by one. Every item says which PC it is on, and
-    `pcs` sums them up per PC (this PC first), so the app can show one group per PC. `pc` keeps only that PC's items."""
+    """The files matching `pred`, collapsed: a folder where every file matches is one item (open it to look inside); matching files that sit in a mixed folder are listed one by one."""
     with state.LOCK:
         items = [f for f in state.INDEX.values() if pc is None or filesystem.pc_key(f) == pc]
     dtot, direct = {}, {}
@@ -278,8 +276,7 @@ def _collapsed(pred, pc=None):
                 bytes=sum(i["bytes"] for i in out), pcs=pcs)
 
 def searched(pred, q):
-    """`pred` narrowed to the files a smart search matches (the same search the lists use), forgiving a typo when
-    nothing matches exactly. An empty search keeps `pred` as it is."""
+    """`pred` narrowed to the files a smart search matches (the same search the lists use), forgiving a typo when nothing matches exactly."""
     if not q:
         return pred
     sq = smartsearch.Query(q)
@@ -318,7 +315,7 @@ def _ago(t, now):
     return "today" if d < 1 else "this week" if d < 7 else "this month" if d < 30 else "in the last 3 months" if d < 90 else "this year"
 
 def _standard_folders(now):
-    """Places people keep their files, and the folders inside them that changed lately. Folder names only: nothing is read."""
+    """Places people keep their files, and the folders inside them that changed lately."""
     home = Path.home()
     names = ["Desktop", "Documents", "Pictures", "Videos", "Music", "Downloads"]
     roots = [home / n for n in names]

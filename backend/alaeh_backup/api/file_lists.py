@@ -39,7 +39,7 @@ def files():
 
 @bp.post('/api/files/select')
 def select():
-    b = request.json or {}
+    b = request.get_json(silent=True) or {}
     sel = int(bool(b.get("selected")))
     with state.LOCK:
         if "ids" in b:
@@ -122,7 +122,7 @@ def presets():
 @bp.post('/api/presets/apply')
 def apply_preset():
     """Decide every file still waiting for review (or, with replace_all, every file) using a preset."""
-    b = request.json or {}
+    b = request.get_json(silent=True) or {}
     pr = queries.PRESETS.get(b.get("preset"))
     if not pr:
         return jsonify(error="Unknown preset"), 400
