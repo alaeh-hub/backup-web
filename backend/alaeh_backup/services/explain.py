@@ -7,9 +7,7 @@ from .rules import JUNK, compile_rules
 
 
 def explain_skip(path):
-    """Say whether a scan would skip `path`, and which rule does it. Uses the same matcher as the scan, so the
-    answer is what the scan really does. Rules are checked against every folder name on the way down, because
-    a skipped folder hides everything inside it."""
+    """Say whether a scan would skip `path`, and which rule does it."""
     p = os.path.normpath(str(path).strip().strip('"'))
     _, tail = os.path.splitdrive(p)
     parts = [x for x in tail.split(os.sep) if x]

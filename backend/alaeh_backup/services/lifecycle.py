@@ -17,7 +17,7 @@ def close_app():
         threading.Timer(4, lambda: os._exit(0)).start()      # if the window did not close in time, stop anyway
 
 def update_status(force=False):
-    """What the UI shows about updates. GitHub is asked at most once every 6 hours (or when forced)."""
+    """What the UI shows about updates."""
     cur = updater.current_version()
     out = {"enabled": bool(state.SETTINGS.get("update_check", True)), "current": cur, "latest": cur, "available": False,
            "can_install": updater.can_install(), "page": updater.PAGE, "notes": "", "error": ""}

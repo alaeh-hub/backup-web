@@ -4,8 +4,7 @@ import os
 import re
 
 def check_webhook(url):
-    """A webhook must be https, except to this PC or a private network address; cloud-metadata (link-local) addresses
-    are never allowed, so a saved URL cannot be used to reach them."""
+    """A webhook must be https, except to this PC or a private network address; cloud-metadata (link-local) addresses are never allowed, so a saved URL cannot be used to reach them."""
     import ipaddress
     from urllib.parse import urlsplit
     p = urlsplit(url)

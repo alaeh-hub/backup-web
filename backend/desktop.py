@@ -87,8 +87,7 @@ def keep_alive(port):
 
 
 def choose_port():
-    """(port, start_server). Reuse a running copy only if it is this exact version; an older leftover copy is
-    never reused (its window would show the old app), so a free port is taken instead."""
+    """(port, start_server)."""
     port = PORT
     for _ in range(30):
         if not busy(port):
@@ -110,11 +109,10 @@ def main():
     else:
         threading.Thread(target=keep_alive, args=(port,), daemon=True).start()     # tell the server this window still needs it
     bridge = Bridge()
-    # Opens maximized: it fills the screen but keeps its title bar, close button and the taskbar. 1280 x 820 is the
-    # size it returns to when it is restored down.
+    # Opens maximized: it fills the screen but keeps its title bar, close button and the taskbar.
     win = webview.create_window(TITLE, f"http://127.0.0.1:{port}", width=1280, height=820, min_size=(420, 600), confirm_close=False,
                                 background_color="#000000", js_api=bridge, maximized=True)
-    win.events.shown += lambda: bridge.theme("dark")          # black from the first frame; the page switches it if light is chosen
+    win.events.shown += lambda: bridge.theme("dark")  # black from the first frame
     # an update closes the window cleanly (so the exe's wrapper process exits too) before the installer runs
     state.EXIT_HOOK = lambda: [w.destroy() for w in list(webview.windows)]
     webview.start(icon=str(ICON) if ICON.exists() else None)       # blocks until the window is closed

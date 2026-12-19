@@ -51,7 +51,7 @@ def devices():
 
 @bp.get('/api/devices/size')
 def device_size():
-    """Size of one PC's folder on a backup drive. Walking a big drive takes a while, so it runs when asked and stops after 60 s."""
+    """Size of one PC's folder on a backup drive."""
     d, folder = request.args.get("dest", ""), request.args.get("folder", "")
     if d not in state.SETTINGS["destinations"] or not folder or folder != os.path.basename(folder) or folder.startswith("."):
         return jsonify(error="Unknown backup folder"), 400

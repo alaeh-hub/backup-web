@@ -1,16 +1,4 @@
-"""Turn a file into something a person can look at, for the Preview window.
-
-Everything here only reads. Nothing is run, nothing is rendered as a web page (HTML is shown as text), and every read is
-bounded, so a huge or hostile file costs a little time, never the whole PC:
-
-  images, PDF, video, audio     streamed as they are (see RAW_TYPES) and shown by the browser itself
-  text and code                 the start of the file
-  csv, xlsx, ods                the first rows of each sheet, as a table
-  docx, odt, rtf, pptx, odp     the text of the pages or slides
-  doc, xls, ppt (old Office)    the readable text found inside
-  zip, tar and friends          the list of what is inside, never unpacked
-  anything else                 a hex dump of the first bytes, so every file shows something
-"""
+"""Turn a file into something a person can look at, for the Preview window."""
 from __future__ import annotations
 
 import base64
@@ -548,7 +536,7 @@ def hex_preview(fh) -> dict:
 
 
 class _HtmlTables(HTMLParser):
-    """The tables, and the plain text, of an HTML page. Nothing in the page is run or followed; scripts and styles are skipped."""
+    """The tables, and the plain text, of an HTML page."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -595,8 +583,7 @@ class _HtmlTables(HTMLParser):
 
 
 def html_preview(fh) -> dict:
-    """An HTML page saved with an Office name (a common export, .xls or .doc that Excel and Word open as a page): its tables
-    as a table, or, without tables, its text."""
+    """An HTML page saved with an Office name (a common export, .xls or .doc that Excel and Word open as a page): its tables as a table, or, without tables, its text."""
     data = fh.read(MAX_MEMBER)
     parser = _HtmlTables()
     try:
@@ -645,8 +632,7 @@ OFFICE_EXTS = {"xls", "xlsx", "xlsm", "xlsb", "ods", "csv", "tsv", "doc", "docx"
 
 
 def disguised(name: str, fh) -> dict | None:
-    """What a file really is, when it is not what its extension says: an HTML table saved as .xls, an XML spreadsheet, RTF
-    saved as .doc, a modern file under an old name or the other way round, plain text saved as .xls. None when the extension is honest."""
+    """What a file really is, when it is not what its extension says: an HTML table saved as .xls, an XML spreadsheet, RTF saved as .doc, a modern file under an old name or the other way round, plain text saved as .xls."""
     e = ext_of(name)
     if e not in OFFICE_EXTS:
         return None
@@ -687,7 +673,7 @@ def disguised(name: str, fh) -> dict | None:
 
 
 def build(name: str, fh, size: int | None = None) -> dict:
-    """The preview of one file, read from `fh` (a seekable binary file). Raises only for a damaged file; the caller falls back."""
+    """The preview of one file, read from `fh` (a seekable binary file)."""
     e = ext_of(name)
     mode = mode_for(name)
     other = disguised(name, fh)

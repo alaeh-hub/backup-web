@@ -11,7 +11,7 @@ def test_time_left_waits_for_enough_to_go_on():
 
 
 def test_time_left_blends_recent_speed_with_the_average():
-    # 50 of 100 in 10 s is 5 a second on average; the recent speed is 15, so the blend is 10: 50 left take 5 s
+    # 50 of 100 in 10 s is 5 a second on average
     assert jobs.time_left(50, 100, 10, 15) == 5
     assert jobs.time_left(50, 100, 10, 0) == 10           # no recent speed yet: the average alone
 

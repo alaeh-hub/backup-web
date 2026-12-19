@@ -12,9 +12,7 @@ from . import persistence
 from alaeh_backup import state
 
 def pick_as_of(dest, f, when):
-    """The copy of `f` on `dest` that was current at `when` (a datetime): the newest copy whose content is dated on or
-    before it. Returns ("current", None) when today's backup already qualifies, ("version", (path, ts, gz)) for an older
-    one, or None when nothing on the drive is that old."""
+    """The copy of `f` on `dest` that was current at `when` (a datetime): the newest copy whose content is dated on or before it."""
     b = (f.get("backed") or {}).get(dest)
     if b and datetime.fromtimestamp(b["mtime"]) <= when:
         return "current", None

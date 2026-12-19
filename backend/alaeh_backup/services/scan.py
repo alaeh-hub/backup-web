@@ -40,14 +40,14 @@ def _dir_key(path):
     return os.path.normcase(str(path).rstrip("\\/")) + os.sep
 
 def skipped_dirs():
-    """Folders the user skipped as a whole. Files that appear inside them later stay skipped."""
+    """Folders the user skipped as a whole."""
     return tuple(_dir_key(p) for p in state.META.get("skipped_dirs", []))
 
 def in_skipped(path, rules_):
     return bool(rules_) and os.path.normcase(path).startswith(rules_)
 
 def set_dir_rule(prefix, skip):
-    """Remember a whole-folder choice. Backing a folder up again lifts the rule for it and every folder inside it."""
+    """Remember a whole-folder choice."""
     key = _dir_key(prefix)
     cur = [p for p in state.META.get("skipped_dirs", []) if not _dir_key(p).startswith(key)]
     if skip and not any(key.startswith(_dir_key(p)) for p in cur):
@@ -56,9 +56,7 @@ def set_dir_rule(prefix, skip):
     persistence.write_json("meta.json", state.META)
 
 def scan_total(expected, count):
-    """The total a running scan measures itself against. The last scan's count is only a guess: with no last scan there
-    is nothing to show a percent of (0: the bar sweeps and the count is shown), and a scan that has already found more
-    than last time is given room ahead, so it never sits at 99% saying "almost done" while it is still going."""
+    """The total a running scan measures itself against."""
     if expected <= 0:
         return 0
     return expected if count < expected else int(count * 1.15) + 1
@@ -259,8 +257,7 @@ def scan_job():
     return msg
 
 def adopt_known(new):
-    """New files whose copy another PC already put on the backup drive are added to the backup list, so they are not
-    shown as new. Nothing is written here: the next backup confirms the content and links to the copy."""
+    """New files whose copy another PC already put on the backup drive are added to the backup list, so they are not shown as new."""
     if not state.SETTINGS.get("reuse_drive_copies", True):
         return 0
     cats, dests = [], []
@@ -288,8 +285,7 @@ def adopt_known(new):
     return n
 
 def at_its_place(dests, f):
-    """A copy with this file's size and date is already where this PC would put it: backed up earlier (this PC's list was
-    lost or reset), or by another PC that backed this PC up over the network. The next backup confirms the content."""
+    """A copy with this file's size and date is already where this PC would put it: backed up earlier (this PC's list was lost or reset), or by another PC that backed this PC up over the network."""
     for d in dests:
         try:
             p, gz = filesystem.find_backup(d, f)

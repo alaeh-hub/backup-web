@@ -1,9 +1,4 @@
-"""A Word document as a plain model of blocks (paragraphs, lists, tables, pictures) that the app draws like a page.
-
-Read-only and bounded. Only the document's own text, formatting and the names of pictures inside it are read; nothing in it is
-run, no link is followed, and the XML is refused if it declares entities. Pictures are not sent here: the model names them
-(`word/media/image1.png`) and the app asks for each one separately, from the same file.
-"""
+"""A Word document as a plain model of blocks (paragraphs, lists, tables, pictures) that the app draws like a page."""
 from __future__ import annotations
 
 import posixpath

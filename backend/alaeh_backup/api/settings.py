@@ -64,8 +64,7 @@ def use_new_drive_route():
 
 @bp.get('/api/pc/preview')
 def pc_name_preview():
-    """What a name would become on the drive, while it is being typed: the tidied name, the folder, and whether another PC
-    already has a folder with that name."""
+    """What a name would become on the drive, while it is being typed: the tidied name, the folder, and whether another PC already has a folder with that name."""
     try:
         name = filesystem.clean_pc_name(request.args.get("name", ""))
     except ValueError as e:
@@ -75,8 +74,7 @@ def pc_name_preview():
 
 @bp.post('/api/pc/name')
 def set_pc_name():
-    """Name this PC (the first time) or rename it. The name is what the app and other PCs show, and the folder this PC
-    gets on the backup drive follows it."""
+    """Name this PC (the first time) or rename it."""
     try:
         name = filesystem.clean_pc_name((request.get_json(silent=True) or {}).get("name"))
     except ValueError as e:
@@ -144,7 +142,7 @@ def drives():
 
 @bp.post('/api/sources/whole-pc')
 def whole_pc():
-    """Scan every internal drive. A destination folder inside a drive is skipped by the scan itself."""
+    """Scan every internal drive."""
     src = filesystem.fixed_drives()
     state.SETTINGS["sources"] = src
     persistence.write_json("settings.json", state.SETTINGS)

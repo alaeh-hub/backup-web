@@ -18,7 +18,7 @@ TAG = "OFFICE-PC (b-id-1)"          # a PC's folder name: its name plus a short 
 
 
 class Pair:
-    """B: the PC that shares. A: the PC that backs it up. Each has its own state folder, like two real PCs."""
+    """B: the PC that shares."""
 
     def __init__(self, root: Path, pc_id="b-id-1234567890", sub="b"):
         self.root = root
@@ -204,7 +204,7 @@ def test_every_request_is_logged(pr):
 
 @pytest.fixture
 def wired(rig, pr, monkeypatch):
-    """PC A is the app under test (its state is the rig's); PC B is `pr`. A is paired and told to back up B's `docs`."""
+    """PC A is the app under test (its state is the rig's); PC B is `pr`."""
     peer = remote.pair("127.0.0.1", pr.port, pr.b.new_pairing()["code"], "A", network.AGENT.identity())
     network.PEERS.add(peer)
     monkeypatch.setitem(state.SETTINGS, "sources", [])

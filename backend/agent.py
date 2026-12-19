@@ -1,11 +1,4 @@
-"""Wireless backup, the PC being backed up (B): a small READ-ONLY file server for paired PCs.
-
- - Off by default and never starts by itself. The owner turns it on, chooses the shared folders and shows a pairing code.
- - One TLS port. A PC pairs once with a one-time code (SPAKE2, so the code cannot be guessed offline or read from the
-   network). After that it is recognised by its certificate; anything else is refused.
- - Only the shared folders can be read, never anything else, and never this app's own data (it holds the private key).
- - Only addresses on the local network are served.
-Nothing here can write, delete or run anything on this PC."""
+"""Wireless backup, the PC being backed up (B): a small READ-ONLY file server for paired PCs."""
 import collections, hashlib, hmac, ipaddress, json, os, re, secrets, socket, ssl, threading, time
 from datetime import datetime
 from pathlib import Path
@@ -25,7 +18,7 @@ ID_A, ID_B = b"ala-eh-client", b"ala-eh-agent"
 
 
 def is_lan(addr):
-    """True for this PC and for private or link-local network addresses. A public address is never served."""
+    """True for this PC and for private or link-local network addresses."""
     try:
         ip = ipaddress.ip_address(str(addr).split("%")[0])
         if ip.version == 6 and ip.ipv4_mapped:
@@ -53,8 +46,7 @@ def lan_addresses():
 
 
 def mac(key, role, server_fp, client_fp):
-    """Key confirmation. It binds the shared key to both certificates, so a PC in the middle that shows its own
-    certificate to each side cannot make the two confirmations agree."""
+    """Key confirmation."""
     return hmac.new(key, f"{role}|{server_fp}|{client_fp}".encode(), hashlib.sha256).hexdigest()
 
 
@@ -117,7 +109,7 @@ class Agent:
 
     # ------------------------------------------------------------ shared folders
     def set_roots(self, paths):
-        """Choose the shared folders. Each gets a short unique label that the other PC sees instead of the real path."""
+        """Choose the shared folders."""
         data = self.folder().parent.resolve()
         kept = {os.path.normcase(r["path"]): r["label"] for r in self.config().get("roots", []) if r.get("label")}
         roots, used, valid, seen = [], set(), [], set()

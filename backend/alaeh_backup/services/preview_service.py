@@ -9,8 +9,7 @@ from . import filesystem
 import re
 
 def preview_source(f):
-    """Where to read a file from, best first: the file itself on this PC, a copy on a connected backup drive, or the
-    other PC it came from (live). None when it can be read from none of them."""
+    """Where to read a file from, best first: the file itself on this PC, a copy on a connected backup drive, or the other PC it came from (live)."""
     if not f.get("remote"):
         try:
             if os.path.isfile(f["path"]):
@@ -33,8 +32,7 @@ def preview_source(f):
     return None
 
 def preview_open(src, f):
-    """(a seekable binary file, whether it holds the whole file). A real file is opened as it is; a compressed copy or a
-    file on another PC is read into memory, up to PREVIEW_CAP."""
+    """(a seekable binary file, whether it holds the whole file)."""
     if src["kind"] != "remote" and not src["gz"]:
         return open(src["path"], "rb"), True
     if src["gz"]:

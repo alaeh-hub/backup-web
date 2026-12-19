@@ -1,7 +1,4 @@
-"""Wireless backup, the controller PC (A): pairs with another PC and reads its shared folders.
-
-Every connection shows this PC's certificate (so the other PC knows who is asking) and checks that the other PC's
-certificate is the one remembered at pairing, BEFORE anything is sent. A different certificate is refused."""
+"""Wireless backup, the controller PC (A): pairs with another PC and reads its shared folders."""
 import hmac, http.client, json, re, socket, threading, time
 from datetime import datetime
 from pathlib import Path
@@ -16,8 +13,7 @@ ID_A, ID_B = agent_mod.ID_A, agent_mod.ID_B
 
 
 class RemoteError(Exception):
-    """kind says why: 'refused' (the PC answers but sharing is off), 'unreachable' (no answer at all), 'rejected' (it no longer
-    accepts this PC), 'identity' (not the PC that was paired) or 'other'."""
+    """kind says why: 'refused' (the PC answers but sharing is off), 'unreachable' (no answer at all), 'rejected' (it no longer accepts this PC), 'identity' (not the PC that was paired) or 'other'."""
 
     def __init__(self, message, kind="other"):
         super().__init__(message)
@@ -67,7 +63,7 @@ class PeerStore:
 
 
 def _connect(host, port, identity, expect_fp=None, timeout=15):
-    """An open TLS connection. When `expect_fp` is given the other PC must show exactly that certificate."""
+    """An open TLS connection."""
     conn = http.client.HTTPSConnection(host, port, context=pki.client_context(identity), timeout=timeout)
     try:
         conn.connect()
@@ -95,7 +91,7 @@ def _json(resp):
 
 
 def pair(host, port, code, my_name, identity):
-    """Pair with the PC at host:port using the code it shows. Returns the peer record to remember."""
+    """Pair with the PC at host:port using the code it shows."""
     code = "".join(ch for ch in str(code) if ch.isdigit())
     if len(code) != 6:
         raise RemoteError("The pairing code is 6 digits.")
@@ -158,7 +154,7 @@ def discover(timeout=2.0):
 
 
 class RemoteFile:
-    """A file being read from the other PC. Close it (or use `with`) to release the connection."""
+    """A file being read from the other PC."""
 
     def __init__(self, conn, resp):
         self.conn, self.resp = conn, resp
@@ -249,8 +245,7 @@ class RemoteClient:
         return RemoteFile(conn, resp)
 
     def walk(self, root, rules, max_bytes=0):
-        """Yield (relative path, size, mtime) for every file, and ('!', folder) for a folder that could not be listed.
-        Raises RemoteError if the listing stops before it is complete."""
+        """Yield (relative path, size, mtime) for every file, and ('!', folder) for a folder that could not be listed."""
         conn, resp = self._open("POST", "/v1/walk", body={"root": root, "path": "", "rules": list(rules), "max_bytes": max_bytes})
         try:
             if resp.status != 200:

@@ -19,8 +19,7 @@ from . import scan
 from alaeh_backup import state
 
 def copy_hashed(f, part, gz):
-    """Copy the source to `part` and return the SHA-256 of the bytes actually copied. A file that changed while it was
-    read is refused, so a half-edited copy is never recorded as backed up."""
+    """Copy the source to `part` and return the SHA-256 of the bytes actually copied."""
     before = filesystem.src_stat(f)
     sha = hashlib.sha256()
     with filesystem.src_open(f) as s, (gzip.open(part, "wb", compresslevel=6) if gz else open(part, "wb")) as o:
@@ -66,9 +65,7 @@ def copy_to(dest, f, h):
     record(f, dest, h)
 
 def reuse_copy(dest, f, h, cat):
-    """Another PC already stored this exact content on `dest`: link to it instead of writing it again.
-    The link is a second name for the same data (NTFS), so it costs no space and the original is never touched.
-    Returns False (and changes nothing) when there is no such copy, or the drive cannot link."""
+    """Another PC already stored this exact content on `dest`: link to it instead of writing it again."""
     gz = state.SETTINGS["compress"]
     src = cat.find(h, f["size"], Path(f["rel"]).name, gz)
     tgt = filesystem.target_of(dest, f, gz, create=True)
@@ -104,9 +101,7 @@ def reuse_copy(dest, f, h, cat):
     return True
 
 def migrate_legacy_remote(ds):
-    """Move what versions 1.3 to 1.5 stored under this PC's folder (Remote PCs / name (id) / folder) into the folder of
-    the PC it came from. The copies are renamed, never rewritten, and a file is only switched over when every copy
-    of it moved; otherwise it stays where it was and keeps working."""
+    """Move what versions 1.3 to 1.5 stored under this PC's folder (Remote PCs / name (id) / folder) into the folder of the PC it came from."""
     with state.LOCK:
         items = [f for f in list(state.INDEX.values()) + list(state.GONE.values()) if filesystem.is_legacy_remote(f)]
     n = 0

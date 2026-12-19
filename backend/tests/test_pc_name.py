@@ -28,7 +28,7 @@ def _folders(rig):
 
 
 def test_a_new_install_is_asked_and_an_existing_one_is_not(tmp_path, monkeypatch):
-    monkeypatch.setattr(state, "PC", dict(state.PC))          # load_pc changes it in place; put the real one back afterwards
+    monkeypatch.setattr(state, "PC", dict(state.PC))  # load_pc changes it in place
     monkeypatch.setattr(state, "DATA", tmp_path / "fresh")
     (tmp_path / "fresh").mkdir()
     pc = bootstrap.load_pc()

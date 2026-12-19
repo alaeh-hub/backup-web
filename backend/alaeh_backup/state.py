@@ -53,7 +53,7 @@ class SaveState:
 
 SAVE = SaveState()
 _MEMO = {"ver": -1, "d": {}}
-PC = {"id": "", "name": "", "named": False}      # this PC; changed in place, never rebound
+PC = {"id": "", "name": "", "named": False}  # this PC
 _PCF = {}
 _RESOLVED = [0.0]
 _TOUCHED = {}

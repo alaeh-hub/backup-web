@@ -16,8 +16,7 @@ def read_json(name, default):
     return default
 
 def dumps_stable(obj):
-    """JSON of a structure other threads may be changing. Tries without blocking them; after a few collisions it
-    serializes under the state lock, so the result is always a consistent snapshot."""
+    """JSON of a structure other threads may be changing."""
     for _ in range(3):
         try:
             return json.dumps(obj, separators=(",", ":"))
@@ -49,7 +48,7 @@ def mark():
         state.VER[0] += 1
 
 def flush():
-    """Write the file list to disk. The lock is held only to take a copy, never while writing."""
+    """Write the file list to disk."""
     with state.LOCK:
         if not state.SAVE.dirty:
             return
@@ -59,7 +58,7 @@ def flush():
         snap = dumps_stable(dict(items))
         with state.FLUSH_LOCK:
             cur = state.DATA / "index.json"
-            if cur.exists():                      # keep the last good file; a copy, so index.json is never missing
+            if cur.exists():  # keep the last good file
                 shutil.copyfile(cur, state.DATA / "index.json.bak")
             write_atomic(cur, snap)
     except (OSError, ValueError, TypeError):            # disk full or a file held by another program: keep the flag so it is retried

@@ -1,5 +1,4 @@
-"""Regression tests for a code review: links into secrets, updates during jobs, verify with an unplugged drive,
-restore points in the same second, a big ZIP preview, Cancel during one large file, and a shared app server."""
+"""Regression tests for a code review: links into secrets, updates during jobs, verify with an unplugged drive, restore points in the same second, a big ZIP preview, Cancel during one large file, and a shared app server."""
 import io
 import os
 from alaeh_backup import state

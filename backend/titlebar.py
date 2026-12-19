@@ -1,8 +1,4 @@
-"""The native window's title bar follows the app: black in dark mode (the default), the app's off-white in light mode.
-
-Windows 11 takes exact caption, text and border colours (DWM attributes 34 to 36); Windows 10 only knows light or dark
-(attribute 20, or 19 before build 18985), which already gives a near-black bar. Anywhere else this does nothing.
-"""
+"""The native window's title bar follows the app: black in dark mode (the default), the app's off-white in light mode."""
 import ctypes
 import os
 import sys
@@ -63,7 +59,7 @@ def find_window(title):
 
 
 def apply(hwnd, mode):
-    """Colour the title bar of `hwnd`. Never raises: an older Windows simply keeps its own bar."""
+    """Colour the title bar of `hwnd`."""
     if not hwnd or sys.platform != "win32":
         return False
     try:

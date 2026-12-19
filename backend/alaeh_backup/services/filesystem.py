@@ -46,7 +46,7 @@ def sources():
     return fixed_drives() if state.SETTINGS.get("whole_pc", True) else state.SETTINGS["sources"]
 
 def volume_info(path):
-    """(name, serial) of the drive that holds `path`, or None. The serial stays the same if Windows changes the letter."""
+    """(name, serial) of the drive that holds `path`, or None."""
     if os.name != "nt":
         return None
     try:
@@ -59,17 +59,14 @@ def volume_info(path):
         return None
 
 def drive_change(d):
-    """A different drive than the remembered one is on this backup location right now: {'name': its label}, else None.
-    (A drive that is simply not plugged in is not a change: there is nothing to switch to.)"""
+    """A different drive than the remembered one is on this backup location right now: {'name': its label}, else None."""
     saved, info = state.SETTINGS.get("dest_vols", {}).get(d), volume_info(d)
     if saved and info and info[1] != saved:
         return {"name": info[0]}
     return None
 
 def use_new_drive(d):
-    """The person confirmed that the drive now on `d` is the backup drive from here on. Its serial replaces the old one,
-    and every file stops counting as backed up there, so the next backup copies to it from the start. A copy that is
-    already in its place on the drive (a drive that was reformatted but still holds the files) is found and kept."""
+    """The person confirmed that the drive now on `d` is the backup drive from here on."""
     info = volume_info(d)
     if not info:
         raise ValueError("That drive is not connected right now.")
@@ -88,7 +85,7 @@ def use_new_drive(d):
     return n
 
 def refresh_destinations(force=False):
-    """Follow a backup drive that Windows gave another letter. A different drive on the old letter is never used."""
+    """Follow a backup drive that Windows gave another letter."""
     if os.name != "nt" or (not force and time.time() - state._RESOLVED[0] < 5):
         return
     state._RESOLVED[0] = time.time()
@@ -158,9 +155,7 @@ def write_json_at(path, obj):
     os.replace(tmp, path)
 
 def folder_for(dest, pid, name, user="", create=False):
-    """The folder on `dest` that belongs to the PC with this id. One PC has exactly one folder on a drive, whichever PC
-    wrote into it: the pc-id.json inside says whose it is, so a PC is found again even if it was renamed, and two PCs
-    with the same name never share a folder."""
+    """The folder on `dest` that belongs to the PC with this id."""
     pid = str(pid)
     key = dest if pid == state.PC["id"] else (dest, pid)
     hit = state._PCF.get(key)
@@ -248,10 +243,7 @@ def folder_taken(dest, name):
     return want in names and (own is None or want != own.lower())
 
 def sync_folder_names(ds=None):
-    """Make this PC's folder on each connected drive carry the PC's current name. A drive that is not plugged in, or a
-    folder Windows has open, is left as it is and tried again at the start of the next backup: the folder is found by
-    the id inside it, so a backup never depends on the name. Another PC's folder is never touched.
-    Returns (renamed, pending): the drives that now match, and the drives still using the old folder name."""
+    """Make this PC's folder on each connected drive carry the PC's current name."""
     renamed, pending = [], []
     for d in (state.SETTINGS["destinations"] if ds is None else ds):
         if not os.path.isdir(d):
@@ -284,8 +276,7 @@ def sync_folder_names(ds=None):
     return renamed, pending
 
 def peer_folder(dest, r, create=False):
-    """Folder on `dest` for another PC that this PC backs up over the network (`r` is the file's `remote` record). It is
-    that PC's own folder, the same one it uses when it backs itself up, so its files are one backup however it is made."""
+    """Folder on `dest` for another PC that this PC backs up over the network (`r` is the file's `remote` record)."""
     pid = str(r["pc"])
     return folder_for(dest, pid, (network.PEERS.get(pid) or {}).get("name") or r.get("name") or pid[:6], "", create)
 
@@ -309,8 +300,7 @@ def foreign_folder(dest, f):
     return bool(f.get("remote")) and not is_legacy_remote(f)
 
 def stamp_folder(dest, f):
-    """Record on the drive that this PC backed up another PC's folder: when, and by whom. The first time in a run it
-    also marks the folder as written by someone else, which makes that PC look at it when it checks for stored copies."""
+    """Record on the drive that this PC backed up another PC's folder: when, and by whom."""
     if not foreign_folder(dest, f):
         return
     folder = folder_of(dest, f)
@@ -341,12 +331,11 @@ def written_by_others(dest):
     return bool(isinstance(data, dict) and data.get("backed_up_by"))
 
 def make_catalog(dest):
-    """What other PCs stored on `dest`. This PC's own folder counts too once another PC has written into it."""
+    """What other PCs stored on `dest`."""
     return drivecopies.Catalog(dest, pc_folder(dest), jobs.check_cancel, include_own=written_by_others(dest))
 
 def already_stored(dest, f, h):
-    """The copy that is already at this file's place on `dest` has exactly this content: it was put there earlier,
-    by this PC or by another PC that backed this PC up. Nothing needs writing; the app just records it."""
+    """The copy that is already at this file's place on `dest` has exactly this content: it was put there earlier, by this PC or by another PC that backed this PC up."""
     p, gz = find_backup(dest, f)
     if p is None:
         return False
@@ -398,8 +387,7 @@ def safe_name(s):
     return re.sub(r'[<>:"/\\|?*]', "_", str(s)).strip(" .") or "PC"
 
 def clean_remote_rel(rel):
-    """A file path sent by another PC, checked before it is ever used to build a path on this PC's drive. Returns the
-    path or None. A PC that is paired but misbehaving must not be able to write outside its own backup folder."""
+    """A file path sent by another PC, checked so a misbehaving PC can never write outside its own backup folder."""
     if not isinstance(rel, str) or not rel or len(rel) > 1000 or "\\" in rel or "\x00" in rel:
         return None
     for part in rel.split("/"):
@@ -413,13 +401,11 @@ def peer_tag(peer):
     return f"{safe_name(peer['name'])} ({safe_name(str(peer['id']))[:6]})"
 
 def remote_key(peer, root):
-    """How a folder of another PC is shown in the file list: Other PCs / name (id) / folder. A plain relative path, so every
-    path function treats it like any other (a share-style \\\\name\\folder is mangled by Windows' own path code)."""
+    """How a folder of another PC is shown in the file list: Other PCs / name (id) / folder."""
     return os.path.join("Other PCs", peer_tag(peer), safe_name(root))
 
 def remote_label(root):
-    """The folder name for a shared folder of another PC inside that PC's own folder on the drive. It follows the same
-    rule as a local folder's name, so a folder backed up from either PC lands in the same place."""
+    """The folder name for a shared folder of another PC inside that PC's own folder on the drive."""
     name = safe_name(root)
     return "_" + name if name.upper() in RESERVED else name
 
