@@ -3,12 +3,12 @@
 Findings from the 2026-12-10 review that were left open. Items 2, 3, 4, 10, 12, 16, 18 and 24 are done (version 1.10.3). Item 6 (counted wrongly, see below), the saving part of 7, 11 (started) and 14 (partly) were handled in 1.10.4.
 
 ## Needs something from the owner
+(GitHub Actions are pinned to commit SHAs since 1.10.4; when bumping one, look the new SHA up with `git ls-remote`.)
 - **Code signing (1):** sign `AlaEhBackup.exe` and `AlaEhBackup-Setup.exe` (Authenticode) in `release.yml`. Needs a certificate and a signing secret. Also protect the release workflow with branch protection and a required reviewer.
-- **Pin GitHub Actions to commit SHAs (19):** `actions/checkout`, `setup-python`, `setup-node`, `upload-artifact` are on major tags only. Look up the SHAs online, do not guess them.
 
 ## Big changes (own branch, own plan)
 - **Shared state and locking (7):** 1.10.4 fixed saving: `flush` and `write_json` now take a consistent snapshot (`persistence.dumps_stable`), writes are atomic and fsynced, `mark()` takes the lock, and the saver thread no longer dies on an unexpected error. Still open: records are changed in place by several threads; move to a database together with item 8.
-- **`index.json` rewritten whole (8):** slow for hundreds of thousands of files. Move to SQLite or an append-only log, with a migration from the old file.
+- **`index.json` rewritten whole (8):** measured on 2026-12-19: 300,000 files is a 107 MB file and about 2 s per save (saves run in the background, at most every few seconds while changes happen). That is acceptable, so SQLite is not planned. Revisit only if a PC has over 1 million files.
 - **Silent exceptions (6):** the earlier count of 465 included `backend/.venv`; the app has 19 `except Exception` sites. Two silent `pass` handlers are intentional (`desktop.py` keep-alive ping, `preview.py` broken HTML). 1.10.4 added a JSON handler for unexpected API errors that logs them. Review the remaining 19 when touching those files.
 - **Production server (9):** use `waitress` if `BACKUP_HOST` is ever used to expose the app. Not needed while it is loopback only.
 
