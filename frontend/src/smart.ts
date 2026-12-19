@@ -12,14 +12,14 @@ function within(a: string, b: string, limit: number): boolean {
   for (let i = 1; i <= a.length; i++) {
     const c = [i];
     for (let j = 1; j <= b.length; j++) {
-      let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1] ? 1 : 0));
-      if (p2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2] + 1);
+      let v = Math.min(p[j]! + 1, c[j - 1]! + 1, p[j - 1]! + (a[i - 1] !== b[j - 1] ? 1 : 0));
+      if (p2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2]! + 1);
       c.push(v);
     }
     if (Math.min(...c) > limit && (!p2 || Math.min(...p) > limit)) return false;
     p2 = p; p = c;
   }
-  return p[b.length] <= limit;
+  return p[b.length]! <= limit;
 }
 
 const KIND_EXTS = kinds.kinds as Record<string, string[]>, KIND_WORDS = kinds.words as Record<string, string[]>;
@@ -31,7 +31,7 @@ export function expandTypes(value: string): string[] {
   for (const raw of norm(value).split(",")) {
     const item = raw.replace(/^[ .]+|[ .]+$/g, "");
     if (!item) continue;
-    for (const k of KIND_WORDS[item] ?? []) for (const e of KIND_EXTS[k]) out.add("." + e);
+    for (const k of KIND_WORDS[item] ?? []) for (const e of KIND_EXTS[k] ?? []) out.add("." + e);
     if (!KIND_WORDS[item]) out.add("." + item);
   }
   return [...out];
@@ -45,9 +45,9 @@ export function parse(text: string): Parsed {
     const neg = tok.startsWith("-") && tok.length > 1, body = neg ? tok.slice(1) : tok;
     if (body.startsWith('"')) { const w = norm(body.replace(/"/g, "")).trim(); if (w) (neg ? r.exclude : r.phrases).push(w); continue; }
     const m = /^(?:size)?([<>]=?)(\d+(?:\.\d+)?)\s*(b|kb|mb|gb|tb|k|m|g|t)?$/i.exec(tok);
-    if (m) { const n = parseFloat(m[2]) * UNIT[(m[3] ?? "").toLowerCase()]; if (m[1][0] === ">") r.min = Math.max(r.min ?? 0, n); else r.max = Math.min(r.max ?? Infinity, n); continue; }
+    if (m) { const n = parseFloat(m[2]!) * UNIT[(m[3] ?? "").toLowerCase()]!; if (m[1]![0] === ">") r.min = Math.max(r.min ?? 0, n); else r.max = Math.min(r.max ?? Infinity, n); continue; }
     const e = /^(?:ext|type|kind):(.+)$/i.exec(body);
-    if (e && !neg) { r.exts.push(...expandTypes(e[1])); continue; }
+    if (e && !neg) { r.exts.push(...expandTypes(e[1]!)); continue; }
     if (/^\.[a-z0-9]{1,8}$/i.test(body) && !neg) { r.exts.push(norm(body)); continue; }
     const w = norm(body); if (w) (neg ? r.exclude : r.terms).push(w);
   }

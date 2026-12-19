@@ -45,7 +45,7 @@ export function PathPicker({ value, onChange, onUse, useLabel, added = [] }: { v
           const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(".dirs button")), at = items.indexOf(t);
           if (e.key === "ArrowDown") { e.preventDefault(); items[Math.min(at + 1, items.length - 1)]?.focus(); }
           else if (e.key === "ArrowUp") { e.preventDefault(); items[Math.max(at - 1, 0)]?.focus(); }
-          else if (e.key === "ArrowRight" && at >= 0) { e.preventDefault(); items[at].click(); }
+          else if (e.key === "ArrowRight" && at >= 0) { e.preventDefault(); items[at]!.click(); }
           else if ((e.key === "ArrowLeft" || e.key === "Backspace") && br?.parent) { e.preventDefault(); void go(br.parent); }
           else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); }
         }}>

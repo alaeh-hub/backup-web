@@ -55,7 +55,7 @@ export function NamePc({ mode, current, drive, onDone, onCancel }: {
       else if (e.key === "Tab") {                                      // keep the focus inside the dialog
         const items = Array.from(box.current?.querySelectorAll<HTMLElement>("input, button:not(:disabled)") ?? []);
         if (!items.length) return;
-        const a = items[0], z = items[items.length - 1];
+        const a = items[0]!, z = items[items.length - 1]!;
         if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
         else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
       }

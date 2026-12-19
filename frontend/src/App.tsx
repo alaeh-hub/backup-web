@@ -13,7 +13,7 @@ import { ShortcutsHost, openShortcuts } from "./Shortcuts";
 import { clearCursor, cursorRow, focusSearch, modalOpen, moveCursor, onControl, openCursor, plain, toggleCursor, typingIn } from "./keys";
 import { Notifications } from "./Notifications";
 import { useAppearance } from "./theme";
-import { animate } from "animejs";
+import { animate } from "motion";
 
 // Screens that are not shown at start are loaded when first opened, so the first page appears sooner.
 const Restore = lazy(() => import("./Restore").then(m => ({ default: m.Restore })));
@@ -72,7 +72,7 @@ export default function App() {
     const h = hist.current, at = h.at + d;
     if (at < 0 || at >= h.stack.length) return;
     h.at = at;
-    setTab(h.stack[at]);
+    setTab(h.stack[at]!);
   }, []);
   const [stats, setStats] = useState<Stats | null>(null);
   const [job, setJob] = useState<Job>(idle);
@@ -133,8 +133,8 @@ export default function App() {
   // The logo turns once when the app opens (anime.js).
   useEffect(() => {
     if (auth !== "ok" || !logo.current || reduced()) return;
-    const a = animate(logo.current, { rotate: [-140, 0], scale: [0.6, 1], duration: 1100, ease: "outElastic(1, .7)" });
-    return () => { a.revert(); };
+    const a = animate(logo.current, { rotate: [-140, 0], scale: [0.6, 1] }, { type: "spring", duration: 1.1, bounce: 0.45 });
+    return () => a.cancel();
   }, [auth]);
 
   // Keyboard and mouse buttons for the whole app. The list of them is in Shortcuts.tsx (press ?).
@@ -160,7 +160,7 @@ export default function App() {
       if (key === "g") { chord = Date.now(); return; }
       if (key.length === 1 && key >= "0" && key <= "9") {
         const n = key === "0" ? 10 : Number(key);
-        if (n <= tabs.length) { goTab(tabs[n - 1].key); return; }
+        if (n <= tabs.length) { goTab(tabs[n - 1]!.key); return; }
       }
       const row = cursorRow();
       if (key === "/") { e.preventDefault(); focusSearch(); }

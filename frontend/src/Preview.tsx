@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { api, fmt, label, PreviewInfo } from "./api";
 import { FileIcon, Icon, useRise } from "./ui";
-import { AudioPlayer } from "./AudioPlayer";
-import { DocView } from "./DocView";
 import { closePreview, goPreview, openPreview, stepPreview, usePreviewState } from "./previewStore";
 import { cached, clearInfoCache, loadInfo, patchCached, prefetch } from "./previewCache";
+
+const AudioPlayer = lazy(() => import("./AudioPlayer").then(m => ({ default: m.AudioPlayer })));
+const DocView = lazy(() => import("./DocView").then(m => ({ default: m.DocView })));
 import { Kbd } from "./Shortcuts";
 import { onControl, typingIn } from "./keys";
 
@@ -82,11 +83,11 @@ function Body({ d, zoom, rot }: { d: PreviewInfo; zoom: number; rot: number }) {
   if (broken) return <div className="pv-center"><FileIcon name={d.name} /><p>The browser cannot show this {d.mode === "audio" || d.mode === "video" ? "format" : "file"} directly. It is still backed up and can be restored.</p></div>;
   if (d.mode === "image") return <div className={"pv-center pv-media" + (zoom > 1 ? " zoomed" : "")}><FadeImg key={d.id} src={d.raw!} alt={d.name} zoom={zoom} rot={rot} onError={() => setBroken(true)} /></div>;
   if (d.mode === "video") return <div className="pv-center pv-media"><video src={d.raw} controls preload="metadata" onError={() => setBroken(true)} /></div>;
-  if (d.mode === "audio") return <div className="pv-center pv-audio"><AudioPlayer key={d.id} src={d.raw!} name={d.name} tags={d.tags} onError={() => setBroken(true)} /></div>;
+  if (d.mode === "audio") return <div className="pv-center pv-audio"><Suspense fallback={null}><AudioPlayer key={d.id} src={d.raw!} name={d.name} tags={d.tags} onError={() => setBroken(true)} /></Suspense></div>;
   if (d.mode === "pdf") return <iframe className="pv-frame" src={d.raw} title={"Preview of " + d.name} />;
   if (d.mode === "text") return <div className="pv-scroll"><pre className="pv-text">{d.text}</pre>{d.truncated && <p className="sub pv-pad">Only the start of the file is shown.</p>}</div>;
   if (d.mode === "table") return <Table sheets={d.sheets ?? []} id={d.id} />;
-  if (d.mode === "doc") return <DocView id={d.id} blocks={d.blocks ?? []} images={d.images ?? 0} truncated={!!d.truncated} />;
+  if (d.mode === "doc") return <Suspense fallback={null}><DocView id={d.id} blocks={d.blocks ?? []} images={d.images ?? 0} truncated={!!d.truncated} /></Suspense>;
   if (d.mode === "pages") return <Pages d={d} />;
   if (d.mode === "archive") return <Archive d={d} />;
   return <div className="pv-scroll"><p className="sub pv-pad">There is no picture or text to show for this kind of file, so here are its first bytes.</p><pre className="pv-text pv-hex">{d.hex}</pre></div>;
@@ -185,7 +186,7 @@ export function PreviewHost() {
       if (k === "Tab") {                                                        // keep the focus inside the window
         const items = Array.from(box.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], [tabindex='0'], input") ?? []);
         if (!items.length) return;
-        const first = items[0], last = items[items.length - 1];
+        const first = items[0]!, last = items[items.length - 1]!;
         if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
         return;

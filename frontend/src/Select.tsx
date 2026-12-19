@@ -82,9 +82,9 @@ export function TimeField({ value, onChange, label = "Time" }: { value: string; 
   const [h, m] = /^\d\d:\d\d$/.test(value) ? value.split(":") : ["22", "00"];
   return (
     <div className="time">
-      <Select label={label + ", hour"} value={h} options={HOURS} onChange={v => onChange(`${v}:${m}`)} />
+      <Select label={label + ", hour"} value={h!} options={HOURS} onChange={v => onChange(`${v}:${m}`)} />
       <span aria-hidden="true">:</span>
-      <Select label={label + ", minute"} value={m} options={MINUTES} onChange={v => onChange(`${h}:${v}`)} />
+      <Select label={label + ", minute"} value={m!} options={MINUTES} onChange={v => onChange(`${h}:${v}`)} />
     </div>
   );
 }

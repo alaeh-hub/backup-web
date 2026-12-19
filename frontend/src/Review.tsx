@@ -130,7 +130,7 @@ export function Review({ onChange, mode = "review", tick = 0 }: { onChange: () =
     try { await api("/api/files/select", "POST", { selected, ids }); onChange(); await load(); } catch { await load(); }
   };
   /** Back up, skip or remove everything: on every PC, or on one PC (`g`). */
-  const all = async (selected: boolean, g: PcGroup | null = scope) => {
+  const all = async (selected: boolean, g: PcGroup | null = scope ?? null) => {
     const whom = g ? (g.this ? " on this PC" : ` on ${g.name}`) : multi ? " on every PC" : "";
     if (chosen && !(await ask(`Remove every file${whom} from the backup list?`, "Remove all"))) return;
     const scope0 = g ?? null, n0 = scope0 ? scope0.files : d.files;

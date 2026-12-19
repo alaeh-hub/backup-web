@@ -1,4 +1,4 @@
-import { animate } from "animejs";
+import { animate } from "motion";
 import { reduced } from "./ui";
 
 const LOUD = "button.primary, .btn.primary";
@@ -20,6 +20,6 @@ export function installRipple() {
     dot.style.left = `${e.clientX - r.left - d / 2}px`;
     dot.style.top = `${e.clientY - r.top - d / 2}px`;
     box.appendChild(dot);
-    animate(dot, { scale: [0, 1], opacity: [0.5, 0], duration: 700, ease: "outQuad", onComplete: () => dot.remove() });
+    animate(dot, { scale: [0, 1], opacity: [0.5, 0] }, { duration: 0.7, ease: [0.5, 1, 0.89, 1], onComplete: () => dot.remove() });
   }, { passive: true });
 }

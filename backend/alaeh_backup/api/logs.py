@@ -1,6 +1,6 @@
 """HTTP handlers for logs."""
 from flask import Blueprint
-from alaeh_backup.services import persistence
+from alaeh_backup.services import diagnostics, persistence
 from flask import Response
 from flask import jsonify
 from flask import request
@@ -27,3 +27,7 @@ def logs_csv():
 
 
 
+
+@bp.get('/api/diagnostics')
+def diagnostics_report():
+    return Response(diagnostics.build(), mimetype="text/plain")

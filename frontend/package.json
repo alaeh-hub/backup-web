@@ -1,5 +1,5 @@
 {
-  "name": "filebackup-ui",
+  "name": "ala-eh-backup-ui",
   "version": "1.10.4",
   "private": true,
   "type": "module",
@@ -11,7 +11,6 @@
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@fontsource-variable/hanken-grotesk": "^5.3.0",
-    "animejs": "^4.5.0",
     "motion": "^14.14.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

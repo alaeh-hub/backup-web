@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { animate, stagger } from "animejs";
+import { animate, stagger } from "motion";
 import kinds from "./kinds.json";
 
 export const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -58,7 +58,7 @@ export function AddedMark() {
 export function FileIcon({ name }: { name: string }) {
   const m = /\.([A-Za-z0-9]{1,6})$/.exec(name);
   if (!m) return <Icon name="file" />;
-  const ext = m[1].toLowerCase();
+  const ext = m[1]!.toLowerCase();
   return <span className="fico" data-k={KINDS[ext] ?? "other"} title={ext + " file"} aria-hidden="true">{ext.slice(0, 4)}</span>;
 }
 
@@ -123,10 +123,10 @@ export function CountUp({ value, format, className }: { value: number; format: (
     const el = ref.current;
     if (!el) return;
     if (reduced()) { el.textContent = format(value); from.current = value; return; }
-    const o = { v: from.current };
-    const a = animate(o, { v: value, duration: 1100, ease: "outExpo", onUpdate: () => { el.textContent = format(o.v); }, onComplete: () => { el.textContent = format(value); } });
+    let shown = from.current;
+    const a = animate(shown, value, { duration: 1.1, ease: [0.16, 1, 0.3, 1], onUpdate: v => { shown = v; el.textContent = format(v); }, onComplete: () => { el.textContent = format(value); } });
     from.current = value;
-    return () => { a.pause(); from.current = o.v; };
+    return () => { a.stop(); from.current = shown; };
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   return <strong ref={ref} className={className}>{format(value)}</strong>;
 }
@@ -139,8 +139,8 @@ export function useGrow(selector: string, axis: "x" | "y", deps: unknown[]) {
     if (!el || reduced()) return;
     const items = el.querySelectorAll(selector);
     if (!items.length) return;
-    const a = animate(items, { [axis === "x" ? "scaleX" : "scaleY"]: [0, 1], delay: stagger(70, { start: 150 }), duration: 900, ease: "outExpo" });
-    return () => { a.revert(); };
+    const a = animate(items, { [axis === "x" ? "scaleX" : "scaleY"]: [0, 1] }, { delay: stagger(0.07, { startDelay: 0.15 }), duration: 0.9, ease: [0.16, 1, 0.3, 1] });
+    return () => a.cancel();
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
   return ref;
 }
@@ -154,8 +154,8 @@ export function useRise(selector: string, deps: unknown[], opts: { max?: number;
     if (!el || reduced()) return;
     const items = Array.from(el.querySelectorAll(selector)).slice(0, opts.max ?? 40);
     if (!items.length) return;
-    const a = animate(items, { opacity: [0, 1], translateY: [opts.lift ?? 10, 0], delay: stagger(opts.step ?? 16), duration: 460, ease: "outExpo" });
-    return () => { a.revert(); };
+    const a = animate(items, { opacity: [0, 1], y: [opts.lift ?? 10, 0] }, { delay: stagger((opts.step ?? 16) / 1000), duration: 0.46, ease: [0.16, 1, 0.3, 1] });
+    return () => a.cancel();
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
   return ref;
 }

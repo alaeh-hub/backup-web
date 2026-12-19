@@ -88,6 +88,13 @@ export function SettingsTab({ onSaved, appearance }: { onSaved: () => void; appe
     try { setVer(await api<UpdateInfo>("/api/update?force=1")); } catch { /* shown as unchecked */ }
     setChecking(false);
   };
+  const copyDiagnostics = async () => {
+    try {
+      const text = await (await fetch("/api/diagnostics")).text();
+      await navigator.clipboard.writeText(text);
+      show("Diagnostics copied. Paste them into your bug report.");
+    } catch { show("Could not copy the diagnostics."); }
+  };
   useEffect(() => { api<UpdateInfo>("/api/update").then(setVer).catch(() => { /* offline */ }); }, []);
   useEffect(() => {                                                    // the name was changed from the dialog: show it here at once
     const f = (e: Event) => setS(c => c && { ...c, pc_name: String((e as CustomEvent).detail) });
@@ -264,6 +271,9 @@ export function SettingsTab({ onSaved, appearance }: { onSaved: () => void; appe
             </Row>
           </Cluster>
           <Cluster title="This installation">
+            <Row title="Diagnostics" desc="Copies the version, counts and recent problems for a bug report. Paths are shortened and nothing private is included.">
+              <button onClick={copyDiagnostics}>Copy diagnostics</button>
+            </Row>
             <Row wide title="Data folder" desc="Settings, the file list and history live here."><span className="path" title={s.data_dir}><bdi>{s.data_dir}</bdi></span></Row>
             <Row title="Password" desc={s.auth_required ? "A password is required to open the app." : "Set the BACKUP_PASSWORD environment variable to require one."}>
               <span className={"tag " + (s.auth_required ? "backed_up" : "")}>{s.auth_required ? "On" : "Off"}</span>

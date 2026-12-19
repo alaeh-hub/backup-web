@@ -83,7 +83,7 @@ function Peers({ peers, peersErr, reload, checking }: { peers: Peer[] | null; pe
                 <div className="line">
                   <span className="grow"><b>{p.name}</b> <span className="sub">{p.host}:{p.port}</span> <span className={"tag " + stateTag[p.state].cls}>{stateTag[p.state].label}</span><br />
                     <span className="sub">{p.state === "online" || p.state === "unknown" ? "" : p.state_text + " "}{p.roots.length ? `Backing up ${p.roots.join(", ")}.` : "No folders chosen yet."} {p.last_seen ? `Last reached ${p.last_seen}.` : ""}</span>
-                    {p.roots.filter(r => p.scans[r]).map(r => <span key={r} className="sub"><br />{r}: {p.scans[r].files.toLocaleString()} files, last scanned {when(p.scans[r].at)}{p.state !== "online" && p.state !== "unknown" ? " (old: that PC cannot be reached now)" : ""}</span>)}</span>
+                    {p.roots.filter(r => p.scans[r]).map(r => <span key={r} className="sub"><br />{r}: {p.scans[r]!.files.toLocaleString()} files, last scanned {when(p.scans[r]!.at)}{p.state !== "online" && p.state !== "unknown" ? " (old: that PC cannot be reached now)" : ""}</span>)}</span>
                   <button onClick={() => chooseFolders(p.id)} aria-expanded={open === p.id} disabled={p.state !== "online" && p.state !== "unknown"} title={p.state === "online" || p.state === "unknown" ? undefined : p.state_text}>{open === p.id ? "Close" : "Choose folders"}</button>
                   <button onClick={() => forget(p)}>Forget</button>
                 </div>

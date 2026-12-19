@@ -65,7 +65,7 @@ export function JobDialog({ job, open, onHide: hide, onCancel }: { job: Job; ope
       else if (e.key === "Tab") {                                 // the focus stays inside the window
         const items = Array.from(box.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []);
         if (!items.length) return;
-        const a = items[0], z = items[items.length - 1];
+        const a = items[0]!, z = items[items.length - 1]!;
         if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
         else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
       }

@@ -168,3 +168,29 @@ def test_scanning_a_paired_pc_with_many_files_does_not_crash(rig, monkeypatch):
     rig.write("local.txt")
     scan.scan_job()
     assert sum(1 for f in state.INDEX.values() if f.get("remote")) == 40
+
+
+def test_diagnostics_report_hides_paths_and_secrets(rig, monkeypatch):
+    monkeypatch.setitem(state.SETTINGS, "webhook", "https://hooks.example.com/SECRET-TOKEN")
+    persistence.log("error", "backup", r"C:\Users\Someone\Private\taxes.xlsx -> E:\Backup: disk full")
+    text = rig.get("/api/diagnostics").get_data(as_text=True)
+    assert "Ala Eh! File Backup" in text and "Webhook: set" in text
+    assert "SECRET-TOKEN" not in text and "Someone" not in text and "Private" not in text
+    assert "taxes.xlsx" in text and "disk full" in text
+
+
+def test_login_lockout_is_per_address_and_forgets_old_failures(monkeypatch):
+    from alaeh_backup.api import auth
+    now = time.time()
+    monkeypatch.setitem(state.FAILS, "1.1.1.1", [now - 120, now - 5])
+    monkeypatch.setitem(state.FAILS, "2.2.2.2", [now - 200])
+    auth.purge(now)
+    assert state.FAILS["1.1.1.1"] == [now - 5] and "2.2.2.2" not in state.FAILS
+
+
+def test_a_large_index_is_saved_and_read_back(rig, monkeypatch):
+    big = {str(i): {"id": str(i), "path": f"C:\\f\\{i}.txt", "backed": {"E:\\": {"hash": "a" * 64}}} for i in range(50_000)}
+    monkeypatch.setattr(state, "INDEX", big)
+    persistence.mark()
+    persistence.flush()
+    assert len(persistence.read_json("index.json", {})) == 50_000 and not state.SAVE.dirty

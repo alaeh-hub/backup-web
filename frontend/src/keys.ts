@@ -43,9 +43,9 @@ export function moveCursor(step: number | "first" | "last") {
   const next = step === "first" ? 0 : step === "last" ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, (at < 0 ? (step > 0 ? -1 : rows.length) : at) + step));
   clearCursor();
   const active = document.activeElement as HTMLElement | null;
-  if (active && active !== document.body && !rows[next].contains(active)) active.blur();       // so Enter acts on the cursor row, not on the last button clicked
-  rows[next].setAttribute("data-kb", "");
-  rows[next].scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  if (active && active !== document.body && !rows[next]!.contains(active)) active.blur();       // so Enter acts on the cursor row, not on the last button clicked
+  rows[next]!.setAttribute("data-kb", "");
+  rows[next]!.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   return true;
 }
 

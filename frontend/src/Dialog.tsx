@@ -33,7 +33,7 @@ export function DialogHost() {
       else if (e.key === "Tab") {                                   // keep the focus inside the dialog
         const items = Array.from(box.current?.querySelectorAll<HTMLElement>("button") ?? []);
         if (!items.length) return;
-        const first = items[0], last = items[items.length - 1];
+        const first = items[0]!, last = items[items.length - 1]!;
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { animate, stagger } from "animejs";
+import { animate, stagger } from "motion";
 import { FileIcon, Icon, reduced } from "./ui";
 
 export interface Tags { title?: string; artist?: string; album?: string; year?: string; track?: string; genre?: string; cover?: string }
@@ -22,7 +22,7 @@ export function AudioPlayer({ src, name, tags, onError }: { src: string; name: s
   const bars = () => Array.from(eq.current?.children ?? []) as HTMLElement[];
   const settle = () => bars().forEach((b, i) => { b.style.transform = `scaleY(${rest(i)})`; });
 
-  const stop = () => { cancelAnimationFrame(raf.current); sim.current?.pause(); sim.current = null; eq.current?.classList.remove("live"); settle(); };
+  const stop = () => { cancelAnimationFrame(raf.current); sim.current?.stop(); sim.current = null; eq.current?.classList.remove("live"); settle(); };
   const start = () => {
     if (calm || reduced()) return;
     const el = au.current; if (!el) return;
@@ -42,8 +42,8 @@ export function AudioPlayer({ src, name, tags, onError }: { src: string; name: s
         an.current!.getByteFrequencyData(data);
         els.forEach((b, i) => {
           const bin = 2 + Math.floor((i / els.length) * (data.length * 0.62));
-          const v = data[bin] / 255, idle = rest(i) + 0.05 * Math.sin(now / 420 + i * 0.6);       // a quiet passage still breathes a little
-          const want = Math.max(idle, 0.08 + v * 0.92), cur = lvl.current[i];
+          const v = data[bin]! / 255, idle = rest(i) + 0.05 * Math.sin(now / 420 + i * 0.6);       // a quiet passage still breathes a little
+          const want = Math.max(idle, 0.08 + v * 0.92), cur = lvl.current[i]!;
           const next = cur + (want - cur) * (want > cur ? 0.55 : 0.16);                            // quick to rise, slow to fall: smooth, not jittery
           lvl.current[i] = next;
           b.style.transform = `scaleY(${next.toFixed(3)})`;
@@ -52,7 +52,7 @@ export function AudioPlayer({ src, name, tags, onError }: { src: string; name: s
       };
       raf.current = requestAnimationFrame(tick);
     } catch {                                                                    // no Web Audio: let the bars move on their own
-      sim.current = animate(bars(), { scaleY: () => 0.2 + Math.random() * 0.8, duration: 420, ease: "inOutSine", loop: true, alternate: true, delay: stagger(22) });
+      sim.current = animate(bars(), { scaleY: [0.2, 0.2 + Math.random() * 0.8] }, { duration: 0.42, ease: "easeInOut", repeat: Infinity, repeatType: "reverse", delay: stagger(0.022) });
     }
   };
 
@@ -90,7 +90,7 @@ export function AudioPlayer({ src, name, tags, onError }: { src: string; name: s
           </motion.button>
           <button type="button" className="quiet" onClick={() => jump(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds">+10 s</button>
           <span className="grow" />
-          <button type="button" className="quiet" onClick={() => setSpeed(s => SPEEDS[(SPEEDS.indexOf(s) + 1) % SPEEDS.length])} aria-label={`Speed ${speed} times, click to change`} title="Playback speed">{speed}x</button>
+          <button type="button" className="quiet" onClick={() => setSpeed(s => SPEEDS[(SPEEDS.indexOf(s) + 1) % SPEEDS.length] ?? s)} aria-label={`Speed ${speed} times, click to change`} title="Playback speed">{speed}x</button>
           <label className="ap-vol"><Icon name="volume" /><input type="range" min={0} max={1} step={0.05} value={vol} aria-label="Volume" style={{ "--p": vol * 100 + "%" } as React.CSSProperties} onChange={e => setVol(+e.target.value)} /></label>
         </div>
       </div>

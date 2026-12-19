@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { animate } from "animejs";
+import { animate } from "motion";
 import { INSTALLER_URL, RELEASES_API, RELEASES_PAGE } from "./hosted";
 import { Icon, reduced } from "./ui";
 
@@ -14,8 +14,8 @@ export function Download() {
   const logo = useRef<HTMLImageElement>(null);
   useEffect(() => {                                       // the logo turns in once, like the app's own (anime.js)
     if (!logo.current || reduced()) return;
-    const a = animate(logo.current, { rotate: [-120, 0], scale: [0.7, 1], opacity: [0, 1], duration: 1300, delay: 200, ease: "outElastic(1, .75)" });
-    return () => { a.revert(); };
+    const a = animate(logo.current, { rotate: [-120, 0], scale: [0.7, 1], opacity: [0, 1] }, { type: "spring", duration: 1.3, bounce: 0.4, delay: 0.2 });
+    return () => a.cancel();
   }, []);
   const reveal = (i: number) => ({ initial: { opacity: 0, y: 18 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: "-40px" },
     transition: { duration: 0.5, delay: i * 0.08, ease: [0.16, 1, 0.3, 1] as const } });
