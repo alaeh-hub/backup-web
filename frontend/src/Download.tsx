@@ -8,22 +8,37 @@ import { Icon, reduced } from "./ui";
 export function Download() {
   const [version, setVersion] = useState("");
   useEffect(() => {
-    fetch(RELEASES_API).then(r => (r.ok ? r.json() : null)).then(d => d?.tag_name && setVersion(String(d.tag_name))).catch(() => { /* the button works without it */ });
+    fetch(RELEASES_API)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.tag_name && setVersion(String(d.tag_name)))
+      .catch(() => {
+        /* the button works without it */
+      });
   }, []);
   const v = version.replace(/^v/i, "");
   const logo = useRef<HTMLImageElement>(null);
-  useEffect(() => {                                       // the logo turns in once, like the app's own (anime.js)
+  useEffect(() => {
+    // the logo turns in once, like the app's own
     if (!logo.current || reduced()) return;
     const a = animate(logo.current, { rotate: [-120, 0], scale: [0.7, 1], opacity: [0, 1] }, { type: "spring", duration: 1.3, bounce: 0.4, delay: 0.2 });
     return () => a.cancel();
   }, []);
-  const reveal = (i: number) => ({ initial: { opacity: 0, y: 18 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: "-40px" },
-    transition: { duration: 0.5, delay: i * 0.08, ease: [0.16, 1, 0.3, 1] as const } });
+  const reveal = (i: number) => ({
+    initial: { opacity: 0, y: 18 },
+    whileInView: { opacity: 1, y: 0 },
+    viewport: { once: true, margin: "-40px" },
+    transition: { duration: 0.5, delay: i * 0.08, ease: [0.16, 1, 0.3, 1] as const },
+  });
   return (
     <div className="dlp">
       <header className="dlp-nav container">
-        <span className="dlp-mark"><img src="/static/ala-eh-logo.png" alt="" width={36} height={36} /><b>File Backup</b></span>
-        <a className="dlp-link" href={RELEASES_PAGE}>All versions</a>
+        <span className="dlp-mark">
+          <img src="/static/ala-eh-logo.png" alt="" width={36} height={36} />
+          <b>File Backup</b>
+        </span>
+        <a className="dlp-link" href={RELEASES_PAGE}>
+          All versions
+        </a>
       </header>
 
       <main>
@@ -33,7 +48,10 @@ export function Download() {
             <p className="lead">Pick the folders once. It copies them and checks every copy.</p>
             <a className="btn primary dlp-btn" href={INSTALLER_URL} download>
               <Icon name="download" />
-              <span className="dlp-btn-text"><b>Download for Windows</b><span>{v ? `Version ${v}, ` : ""}Windows 10 and 11</span></span>
+              <span className="dlp-btn-text">
+                <b>Download for Windows</b>
+                <span>{v ? `Version ${v}, ` : ""}Windows 10 and 11</span>
+              </span>
             </a>
             <p className="dlp-req">No administrator rights needed.</p>
           </div>
@@ -45,9 +63,20 @@ export function Download() {
         <section className="dlp-steps container" aria-labelledby="dlp-how">
           <h2 id="dlp-how">Installing takes a minute</h2>
           <ol>
-            <motion.li {...reveal(0)}><b>Download</b><p>The button above gets AlaEhBackup-Setup.exe.</p></motion.li>
-            <motion.li {...reveal(1)}><b>Run it</b><p>If Windows shows a warning, choose <b>More info</b>, then <b>Run anyway</b>.</p></motion.li>
-            <motion.li {...reveal(2)}><b>Choose a drive</b><p>Name this PC, pick the backup drive, then click Back up now.</p></motion.li>
+            <motion.li {...reveal(0)}>
+              <b>Download</b>
+              <p>The button above gets AlaEhBackup-Setup.exe.</p>
+            </motion.li>
+            <motion.li {...reveal(1)}>
+              <b>Run it</b>
+              <p>
+                If Windows shows a warning, choose <b>More info</b>, then <b>Run anyway</b>.
+              </p>
+            </motion.li>
+            <motion.li {...reveal(2)}>
+              <b>Choose a drive</b>
+              <p>Name this PC, pick the backup drive, then click Back up now.</p>
+            </motion.li>
           </ol>
         </section>
 
@@ -64,7 +93,9 @@ export function Download() {
 
       <footer className="dlp-foot container">
         <span>File Backup for Ala Eh! Food Products</span>
-        <a className="dlp-link" href={RELEASES_PAGE}>Release notes</a>
+        <a className="dlp-link" href={RELEASES_PAGE}>
+          Release notes
+        </a>
       </footer>
     </div>
   );

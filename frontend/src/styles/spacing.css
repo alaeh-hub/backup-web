@@ -1,40 +1,148 @@
-/* =====================================================================================================================
-   Rhythm. Three distances only: 16px inside a block (a toolbar and its list), 40px between the blocks of a section,
-   and the page gap between sections. Every heading has room above and below; no text ever runs into its neighbour.
-   ===================================================================================================================== */
-/* compact controls keep their label on one line; a button that holds a sentence (a quick pick, a legend) wraps it */
-.toolbar button, .toolbar .btn, .head-actions button, .row button, .rows .line button, .pcg-actions button, .job-actions button,
-.dialog-actions button, .update-actions button, .form-actions button, .srow-ctl > button, .seg button, .nav button, .panel-nav button { white-space: nowrap; }
-.preset, .preset b, .preset span, .leg, .go-big, .blank { white-space: normal; }
-.preset { text-align: left; overflow-wrap: break-word; min-width: 0; }
+/* Rhythm. */
+/* compact controls keep their label on one line */
+.toolbar button,
+.toolbar .btn,
+.head-actions button,
+.row button,
+.rows .line button,
+.pcg-actions button,
+.job-actions button,
+.dialog-actions button,
+.update-actions button,
+.form-actions button,
+.srow-ctl > button,
+.seg button,
+.nav button,
+.panel-nav button {
+  white-space: nowrap;
+}
+.preset,
+.preset b,
+.preset span,
+.leg,
+.go-big,
+.blank {
+  white-space: normal;
+}
+.preset {
+  text-align: left;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
 
 /* blocks that belong together */
-.stack { display: grid; gap: var(--space-md); min-width: 0; align-content: start; }
-.stack.loose { gap: var(--space-xl); }
-.stack > .seg { margin-bottom: var(--space-xs); }
-.toolbar { gap: var(--space-sm); }
+.stack {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+  align-content: start;
+}
+.stack.loose {
+  gap: var(--space-xl);
+}
+.stack > .seg {
+  margin-bottom: var(--space-xs);
+}
+.toolbar {
+  gap: var(--space-sm);
+}
 
 /* a section: its head, then its blocks 40px apart */
-.group { gap: var(--space-xl); }
-.group-head { padding-bottom: 0; }
-.group.untitled .group-lead { margin-top: 0; max-width: 62ch; color: var(--color-ink-2); font-size: var(--text-md); }
-.group > .cluster + .cluster, .group > .cluster + p, .group > p + .cluster { margin-top: var(--space-md); }
-.cluster > h3 { overflow-wrap: anywhere; }
-.cluster-sub { margin: calc(var(--space-xs) * -1) 0 var(--space-md); max-width: none; overflow-wrap: anywhere; }
-.cluster > .toolbar, .cluster > .row { margin-bottom: var(--space-md); }
-.cluster > p.warn, .cluster > .blank, .cluster > p.err { margin-block: var(--space-2xs) var(--space-md); }
-.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); padding-top: var(--space-lg); border-top: 1px solid var(--color-rule); }
+.group {
+  gap: var(--space-xl);
+}
+.group-head {
+  padding-bottom: 0;
+}
+.group.untitled .group-lead {
+  margin-top: 0;
+  max-width: 62ch;
+  color: var(--color-ink-2);
+  font-size: var(--text-md);
+}
+.group > .cluster + .cluster,
+.group > .cluster + p,
+.group > p + .cluster {
+  margin-top: var(--space-md);
+}
+.cluster > h3 {
+  overflow-wrap: anywhere;
+}
+.cluster-sub {
+  margin: calc(var(--space-xs) * -1) 0 var(--space-md);
+  max-width: none;
+  overflow-wrap: anywhere;
+}
+.cluster > .toolbar,
+.cluster > .row {
+  margin-bottom: var(--space-md);
+}
+.cluster > p.warn,
+.cluster > .blank,
+.cluster > p.err {
+  margin-block: var(--space-2xs) var(--space-md);
+}
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--color-rule);
+}
 
 /* lists: a little more height per row */
-.rows > li { padding-block: calc(var(--space-sm) + var(--space-3xs)); }
-.rows .line > .fr-text { flex: 1 1 auto; }
-.rows .line > label.check { flex: none; }
+.rows > li {
+  padding-block: calc(var(--space-sm) + var(--space-3xs));
+}
+.rows .line > .fr-text {
+  flex: 1 1 auto;
+}
+.rows .line > label.check {
+  flex: none;
+}
 
 /* quick pick: three choices that each keep to their own column */
-.presets { gap: var(--space-lg); margin-top: var(--space-xs); }
-.presets-note { max-width: 70ch; }
-@container (max-width: 40rem) { .group { gap: var(--space-lg); } .stack.loose { gap: var(--space-lg); } .form-actions { padding-top: var(--space-md); } }
-.line b + .tag, .grow b + .tag { margin-left: var(--space-xs); }
-@container (max-width: 40rem) { .big { margin-top: var(--space-2xs); line-height: 1; } .srow { margin-inline: 0; padding-inline: 0; } .srow.on { padding-inline: var(--space-sm); } }
+.presets {
+  gap: var(--space-lg);
+  margin-top: var(--space-xs);
+}
+.presets-note {
+  max-width: 70ch;
+}
+@container (max-width: 40rem) {
+  .group {
+    gap: var(--space-lg);
+  }
+  .stack.loose {
+    gap: var(--space-lg);
+  }
+  .form-actions {
+    padding-top: var(--space-md);
+  }
+}
+.line b + .tag,
+.grow b + .tag {
+  margin-left: var(--space-xs);
+}
+@container (max-width: 40rem) {
+  .big {
+    margin-top: var(--space-2xs);
+    line-height: 1;
+  }
+  .srow {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .srow.on {
+    padding-inline: var(--space-sm);
+  }
+}
 /* the action under a long list stays in reach: it rides along the bottom of the window until the list ends */
-.form-actions { position: sticky; bottom: 0; z-index: var(--z-raised); padding-bottom: var(--space-md); background: var(--color-paper); }
+.form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-raised);
+  padding-bottom: var(--space-md);
+  background: var(--color-paper);
+}

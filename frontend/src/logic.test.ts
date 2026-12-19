@@ -38,8 +38,18 @@ describe("api", () => {
 });
 
 describe("smart search", () => {
-  const files = [{ n: "Tax report 2024.pdf", s: 5e6 }, { n: "holiday.jpg", s: 2e3 }, { n: "notes.txt", s: 10 }];
-  const run = (q: string) => smartFilter(files, q, f => f.n, f => ({ size: f.s, ext: f.n.split(".").pop() })).map(f => f.n);
+  const files = [
+    { n: "Tax report 2024.pdf", s: 5e6 },
+    { n: "holiday.jpg", s: 2e3 },
+    { n: "notes.txt", s: 10 },
+  ];
+  const run = (q: string) =>
+    smartFilter(
+      files,
+      q,
+      (f) => f.n,
+      (f) => ({ size: f.s, ext: f.n.split(".").pop() }),
+    ).map((f) => f.n);
   it("matches words in any order and phrases", () => {
     expect(run("report tax")).toEqual(["Tax report 2024.pdf"]);
     expect(run('"tax report"')).toEqual(["Tax report 2024.pdf"]);

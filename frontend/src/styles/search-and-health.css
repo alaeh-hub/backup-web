@@ -1,57 +1,276 @@
 /* Smart search field */
-.searchbox { position: relative; flex: 1; min-width: 200px; display: flex; align-items: center; }
-.searchbox > .ico { position: absolute; left: var(--space-md); width: 1rem; height: 1rem; opacity: 0.55; pointer-events: none; }
-.searchbox input:not([type="checkbox"]):not([type="radio"]) { flex: 1; width: 100%; padding-left: var(--space-2xl); padding-right: var(--space-xl); }
-.searchbox input::-webkit-search-cancel-button { display: none; }
-.searchbox button { position: absolute; right: 2px; min-height: 0; padding: var(--space-2xs); border: 0; background: transparent; }
-.searchbox button .ico { width: 0.9rem; height: 0.9rem; }
-@media (max-width: 640px) { .searchbox { flex: 1 1 100%; } }
+.searchbox {
+  position: relative;
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  align-items: center;
+}
+.searchbox > .ico {
+  position: absolute;
+  left: var(--space-md);
+  width: 1rem;
+  height: 1rem;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.searchbox input:not([type="checkbox"]):not([type="radio"]) {
+  flex: 1;
+  width: 100%;
+  padding-left: var(--space-2xl);
+  padding-right: var(--space-xl);
+}
+.searchbox input::-webkit-search-cancel-button {
+  display: none;
+}
+.searchbox button {
+  position: absolute;
+  right: 2px;
+  min-height: 0;
+  padding: var(--space-2xs);
+  border: 0;
+  background: transparent;
+}
+.searchbox button .ico {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+@media (max-width: 640px) {
+  .searchbox {
+    flex: 1 1 100%;
+  }
+}
 /* Backup health line, saved searches, the bell and its panel */
-.health { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); padding-top: var(--space-sm); }
-.health > span { min-width: 0; max-width: 46ch; }
-.sb { flex: 1; min-width: 200px; display: grid; gap: var(--space-xs); align-content: start; }
-.sb .searchbox { min-width: 0; }
-.sb-saved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
-.sb-chip { display: inline-flex; align-items: center; border: 1px solid var(--color-rule); }
-.sb-chip.on { border-color: var(--color-accent-line); }
-.sb-chip button { min-height: 28px; padding: 0 var(--space-sm); border: 0; font-size: var(--text-sm); }
-.sb-chip .x { padding: 0 var(--space-xs); color: var(--color-muted); }
-.sb-chip .x .ico { width: 12px; height: 12px; }
-.sb-saved > .quiet { min-height: 28px; padding: 0 var(--space-sm); font-size: var(--text-sm); }
-.bell { position: relative; }
-.bell > button { position: relative; padding: 0 var(--space-sm); }
-.bell > button .badge { position: absolute; top: -6px; right: -6px; min-width: 18px; padding: 0 var(--space-2xs); font-size: var(--text-xs); line-height: 18px; }
-.bell-panel { position: absolute; right: 0; top: calc(100% + var(--space-xs)); z-index: var(--z-dropdown); width: 24rem; max-width: 90vw; max-height: min(34rem, 70vh); overflow-y: auto; display: grid; gap: var(--space-sm); padding: var(--space-lg); background: var(--color-paper-2); border: 1px solid var(--color-rule); }
-.bell-panel h3 { font-size: var(--text-md); padding-top: var(--space-xs); }
-.bell-panel h3:first-child { padding-top: 0; }
-.bell-list { list-style: none; margin: 0; padding: 0; display: grid; }
-.bell-item { display: grid; gap: var(--space-2xs); padding: var(--space-sm) 0; border-top: 1px solid var(--color-rule); overflow-wrap: anywhere; }
-.bell-item.error > b { color: var(--color-error); }
-.bell-item.warn > b { color: var(--color-review-text); }
-.bell-actions { display: flex; gap: var(--space-xs); padding-top: var(--space-2xs); }
-.bell-actions button, .bell-panel > .quiet { min-height: 32px; padding: 0 var(--space-sm); font-size: var(--text-sm); }
-.bell-panel > .quiet { justify-self: start; }
-@media (max-width: 40rem) { .bell { position: static; } .bell-panel { left: var(--space-md); right: var(--space-md); width: auto; } }
+.health {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  padding-top: var(--space-sm);
+}
+.health > span {
+  min-width: 0;
+  max-width: 46ch;
+}
+.sb {
+  flex: 1;
+  min-width: 200px;
+  display: grid;
+  gap: var(--space-xs);
+  align-content: start;
+}
+.sb .searchbox {
+  min-width: 0;
+}
+.sb-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.sb-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-rule);
+}
+.sb-chip.on {
+  border-color: var(--color-accent-line);
+}
+.sb-chip button {
+  min-height: 28px;
+  padding: 0 var(--space-sm);
+  border: 0;
+  font-size: var(--text-sm);
+}
+.sb-chip .x {
+  padding: 0 var(--space-xs);
+  color: var(--color-muted);
+}
+.sb-chip .x .ico {
+  width: 12px;
+  height: 12px;
+}
+.sb-saved > .quiet {
+  min-height: 28px;
+  padding: 0 var(--space-sm);
+  font-size: var(--text-sm);
+}
+.bell {
+  position: relative;
+}
+.bell > button {
+  position: relative;
+  padding: 0 var(--space-sm);
+}
+.bell > button .badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  padding: 0 var(--space-2xs);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+.bell-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-xs));
+  z-index: var(--z-dropdown);
+  width: 24rem;
+  max-width: 90vw;
+  max-height: min(34rem, 70vh);
+  overflow-y: auto;
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+}
+.bell-panel h3 {
+  font-size: var(--text-md);
+  padding-top: var(--space-xs);
+}
+.bell-panel h3:first-child {
+  padding-top: 0;
+}
+.bell-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.bell-item {
+  display: grid;
+  gap: var(--space-2xs);
+  padding: var(--space-sm) 0;
+  border-top: 1px solid var(--color-rule);
+  overflow-wrap: anywhere;
+}
+.bell-item.error > b {
+  color: var(--color-error);
+}
+.bell-item.warn > b {
+  color: var(--color-review-text);
+}
+.bell-actions {
+  display: flex;
+  gap: var(--space-xs);
+  padding-top: var(--space-2xs);
+}
+.bell-actions button,
+.bell-panel > .quiet {
+  min-height: 32px;
+  padding: 0 var(--space-sm);
+  font-size: var(--text-sm);
+}
+.bell-panel > .quiet {
+  justify-self: start;
+}
+@media (max-width: 40rem) {
+  .bell {
+    position: static;
+  }
+  .bell-panel {
+    left: var(--space-md);
+    right: var(--space-md);
+    width: auto;
+  }
+}
 
 /* New files: the suggested start */
-.suggest { display: grid; gap: var(--space-md); padding-bottom: var(--space-lg); }
-.suggest-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: var(--space-md); }
-.suggest-head .sub { margin-top: var(--space-2xs); max-width: 60ch; }
-.suggest .rows { border-top: 1px solid var(--color-rule); }
-.suggest-rest { padding-top: var(--space-lg); font-size: var(--text-lg); }
+.suggest {
+  display: grid;
+  gap: var(--space-md);
+  padding-bottom: var(--space-lg);
+}
+.suggest-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+}
+.suggest-head .sub {
+  margin-top: var(--space-2xs);
+  max-width: 60ch;
+}
+.suggest .rows {
+  border-top: 1px solid var(--color-rule);
+}
+.suggest-rest {
+  padding-top: var(--space-lg);
+  font-size: var(--text-lg);
+}
 
-/* Already added or switched on: a solid accent check, a tinted row with an accent bar down its edge. Square like every control here. */
-.mark { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; background: var(--color-accent); color: var(--color-accent-ink); }
-.mk-ico { width: 14px; height: 14px; stroke-width: 2.8; }
-.added-text { flex: none; color: var(--color-accent-text); font-size: var(--text-sm); font-weight: 600; }
-.plist .rows { gap: var(--space-3xs); }
-.rows > li.added { border-radius: 3px; padding-inline: var(--space-sm); background: color-mix(in oklab, var(--color-accent) 11%, var(--color-paper-2)); box-shadow: inset 0 0 0 1px var(--color-accent-line); border-bottom-color: transparent; }
-.rows > li.added .path { color: var(--color-ink); }
-.srow.on .srow-text b { display: inline-flex; align-items: center; gap: var(--space-xs); }
-.srow.on { border-radius: 3px; background: color-mix(in oklab, var(--color-accent) 8%, transparent); box-shadow: inset 0 0 0 1px var(--color-accent-line); padding-inline: var(--space-sm); }
-.dirs button { gap: var(--space-xs); }
-.dirs button.is-added { border-radius: 3px; background: color-mix(in oklab, var(--color-accent) 11%, var(--color-paper-2)); box-shadow: inset 0 0 0 1px var(--color-accent-line); }
-.dirs button .sub { margin-left: auto; }
-.dirs button .added-text { margin-left: auto; }
-.pick-note { margin: 0; }
-@media (max-width: 720px) { .rows .line.added .path { flex: 1 1 0; order: 0; } .rows .line .mark { order: -2; } }
+/* Already added or switched on: a solid accent check, a tinted row with an accent bar down its edge. */
+.mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+.mk-ico {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.8;
+}
+.added-text {
+  flex: none;
+  color: var(--color-accent-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.plist .rows {
+  gap: var(--space-3xs);
+}
+.rows > li.added {
+  border-radius: 3px;
+  padding-inline: var(--space-sm);
+  background: color-mix(in oklab, var(--color-accent) 11%, var(--color-paper-2));
+  box-shadow: inset 0 0 0 1px var(--color-accent-line);
+  border-bottom-color: transparent;
+}
+.rows > li.added .path {
+  color: var(--color-ink);
+}
+.srow.on .srow-text b {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.srow.on {
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-accent-line);
+  padding-inline: var(--space-sm);
+}
+.dirs button {
+  gap: var(--space-xs);
+}
+.dirs button.is-added {
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--color-accent) 11%, var(--color-paper-2));
+  box-shadow: inset 0 0 0 1px var(--color-accent-line);
+}
+.dirs button .sub {
+  margin-left: auto;
+}
+.dirs button .added-text {
+  margin-left: auto;
+}
+.pick-note {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .rows .line.added .path {
+    flex: 1 1 0;
+    order: 0;
+  }
+  .rows .line .mark {
+    order: -2;
+  }
+}

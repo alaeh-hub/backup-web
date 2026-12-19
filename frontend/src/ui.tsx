@@ -45,24 +45,31 @@ export function Icon({ name, className = "ico" }: { name: string; className?: st
   );
 }
 
-const KINDS: Record<string, string> = {};            // extension -> kind, from the same list smart search uses (kinds.json)
+const KINDS: Record<string, string> = {}; // extension -> kind, from the same list smart search uses (kinds.json)
 for (const [kind, exts] of Object.entries(kinds.kinds as Record<string, string[]>)) for (const e of exts) KINDS[e] = kind;
 
-/** The mark for something already added or switched on: a check in a solid accent square. Never colour alone, so it also reads without the colour. */
+/** The mark for something already added or switched on: a check in a solid accent square. */
 export function AddedMark() {
-  return <span className="mark" aria-hidden="true"><Icon name="check" className="mk-ico" /></span>;
+  return (
+    <span className="mark" aria-hidden="true">
+      <Icon name="check" className="mk-ico" />
+    </span>
+  );
 }
 
-/** A small sheet of paper in the file kind's colour with its extension on it (pdf, docx, jpg...), so the kind of file is
- *  clear at a glance. A name without an extension gets the plain file icon. */
+/** A small sheet of paper in the file kind's colour with its extension on it (pdf, docx, jpg...), so the kind of file is clear at a glance. */
 export function FileIcon({ name }: { name: string }) {
   const m = /\.([A-Za-z0-9]{1,6})$/.exec(name);
   if (!m) return <Icon name="file" />;
   const ext = m[1]!.toLowerCase();
-  return <span className="fico" data-k={KINDS[ext] ?? "other"} title={ext + " file"} aria-hidden="true">{ext.slice(0, 4)}</span>;
+  return (
+    <span className="fico" data-k={KINDS[ext] ?? "other"} title={ext + " file"} aria-hidden="true">
+      {ext.slice(0, 4)}
+    </span>
+  );
 }
 
-/** A folder path split for reading: the folder's own name, and where it sits. A drive on its own is its letter. */
+/** A folder path split for reading: the folder's own name, and where it sits. */
 export function splitPath(p: string): { name: string; where: string } {
   const t = p.replace(/[\\/]+$/, "");
   const at = Math.max(t.lastIndexOf("\\"), t.lastIndexOf("/"));
@@ -75,15 +82,22 @@ export function FolderName({ path }: { path: string }) {
   const { name, where } = splitPath(path);
   return (
     <>
-      <span className="fr-ico" aria-hidden="true"><Icon name="folder" /></span>
-      <span className="fr-text" title={path}><b className="fr-name">{name}</b>{where && <span className="fr-where"><bdi>{where}</bdi></span>}</span>
+      <span className="fr-ico" aria-hidden="true">
+        <Icon name="folder" />
+      </span>
+      <span className="fr-text" title={path}>
+        <b className="fr-name">{name}</b>
+        {where && (
+          <span className="fr-where">
+            <bdi>{where}</bdi>
+          </span>
+        )}
+      </span>
     </>
   );
 }
 
-/** A screen. It rises in once as a whole (motion); its sections rise in one after another through a CSS animation that
- *  runs whenever a section is added, so content that arrives after loading eases in too instead of popping in and
- *  shoving the page (the old version animated only what was there on the first frame, usually just "Loading..."). */
+/** A screen. */
 export function Page({ children }: { children: React.ReactNode }) {
   return (
     <motion.div className="page" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}>
@@ -92,13 +106,31 @@ export function Page({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** A placeholder in the shape of what is loading, so the page does not jump when it arrives. `kind` picks the shape. */
+/** A placeholder in the shape of what is loading, so the page does not jump when it arrives. */
 export function Skeleton({ kind = "list", rows = 6, label = "Loading" }: { kind?: "list" | "overview" | "panel"; rows?: number; label?: string }) {
-  const lines = Array.from({ length: rows }, (_, i) => <li key={i} className="sk-row"><i className="sk sk-ico" /><i className="sk sk-text" style={{ ["--w" as string]: `${58 - ((i * 13) % 30)}%` }} /><i className="sk sk-end" /></li>);
+  const lines = Array.from({ length: rows }, (_, i) => (
+    <li key={i} className="sk-row">
+      <i className="sk sk-ico" />
+      <i className="sk sk-text" style={{ ["--w" as string]: `${58 - ((i * 13) % 30)}%` }} />
+      <i className="sk sk-end" />
+    </li>
+  ));
   return (
     <div className={"skel-wrap " + kind} role="status" aria-busy="true" aria-label={label}>
-      {kind === "overview" && <><i className="sk sk-status" /><i className="sk sk-big" /><i className="sk sk-bar" /></>}
-      {kind === "panel" && <div className="sk-tabs">{[0, 1, 2, 3, 4].map(i => <i key={i} className="sk sk-tab" />)}</div>}
+      {kind === "overview" && (
+        <>
+          <i className="sk sk-status" />
+          <i className="sk sk-big" />
+          <i className="sk sk-bar" />
+        </>
+      )}
+      {kind === "panel" && (
+        <div className="sk-tabs">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <i key={i} className="sk sk-tab" />
+          ))}
+        </div>
+      )}
       {kind !== "overview" && <i className="sk sk-tool" />}
       <ul className="sk-rows">{lines}</ul>
     </div>
@@ -109,29 +141,58 @@ export function Skeleton({ kind = "list", rows = 6, label = "Loading" }: { kind?
 export function Pop({ value, className, children }: { value: string | number; className?: string; children: React.ReactNode }) {
   return (
     <AnimatePresence mode="popLayout" initial={false}>
-      <motion.span key={String(value)} className={className} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }}
-        transition={{ type: "spring", stiffness: 600, damping: 26 }}>{children}</motion.span>
+      <motion.span
+        key={String(value)}
+        className={className}
+        initial={{ scale: 0.6, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.6, opacity: 0 }}
+        transition={{ type: "spring", stiffness: 600, damping: 26 }}
+      >
+        {children}
+      </motion.span>
     </AnimatePresence>
   );
 }
 
-/** A figure that counts up to its value (anime.js), then shows it exactly. */
+/** A figure that counts up to its value, then shows it exactly. */
 export function CountUp({ value, format, className }: { value: number; format: (n: number) => string; className?: string }) {
   const ref = useRef<HTMLElement>(null);
   const from = useRef(0);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (reduced()) { el.textContent = format(value); from.current = value; return; }
+    if (reduced()) {
+      el.textContent = format(value);
+      from.current = value;
+      return;
+    }
     let shown = from.current;
-    const a = animate(shown, value, { duration: 1.1, ease: [0.16, 1, 0.3, 1], onUpdate: v => { shown = v; el.textContent = format(v); }, onComplete: () => { el.textContent = format(value); } });
+    const a = animate(shown, value, {
+      duration: 1.1,
+      ease: [0.16, 1, 0.3, 1],
+      onUpdate: (v) => {
+        shown = v;
+        el.textContent = format(v);
+      },
+      onComplete: () => {
+        el.textContent = format(value);
+      },
+    });
     from.current = value;
-    return () => { a.stop(); from.current = shown; };
+    return () => {
+      a.stop();
+      from.current = shown;
+    };
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <strong ref={ref} className={className}>{format(value)}</strong>;
+  return (
+    <strong ref={ref} className={className}>
+      {format(value)}
+    </strong>
+  );
 }
 
-/** Grows the matching children of a container from zero when it appears (anime.js). */
+/** Grows the matching children of a container from zero when it appears. */
 export function useGrow(selector: string, axis: "x" | "y", deps: unknown[]) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -145,8 +206,7 @@ export function useGrow(selector: string, axis: "x" | "y", deps: unknown[]) {
   return ref;
 }
 
-/** Items inside a container rise in one after another when it appears (anime.js). Only the first `max` are animated, so a
- *  long table never costs more than a moment; with reduced motion nothing moves. Returns the ref to put on the container. */
+/** Items inside a container rise in one after another when it appears. */
 export function useRise(selector: string, deps: unknown[], opts: { max?: number; step?: number; lift?: number } = {}) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
