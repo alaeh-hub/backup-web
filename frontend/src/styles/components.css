@@ -1,4 +1,5 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: brand (Ala Eh pure black and yellow) · redesign: full paper: oklch(0% 0 0) · accent: oklch(87.5% 0.18 98) · display: Bricolage Grotesque · body: Hanken Grotesk nav: a black top bar, brand and actions over a row of ten tabs · signature: the progress window, one big percent over a yellow bar with the time left · states: loading, empty, error, full, running, finished download page: hero Split (head and the one action left, the logo plate right) · sections: steps, facts · footer: one line modes: light+dark · axes: dark/grotesk-heavy/warm · posture: console · contrast: pass · surface: absolute · v2.1.0 */
+/* Hallmark · waive 28b · the video is below the fold in the preview window and not the LCP · a poster needs a thumbnail, so the video shows its first frame instead */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: H, settings is still a long list, so rows lean on weight, a folder mark and an accent rail instead of boxes */
 /* Hallmark · waive 7b · surface: absolute · the owner of this backup tool asked for a pure black theme, kept minimal */
 /* Hallmark · waive 39b · button.leg and the download a.btn stand 72 to 100px · each ledger legend button is a figure you click (a label, a size, a count), and the download button carries its version line under the label */
@@ -387,7 +388,7 @@ summary:focus-visible {
 }
 .name-head p {
   margin: 0;
-  max-width: 40ch;
+  max-width: 46ch;
   color: var(--color-ink-2);
   font-size: var(--text-md);
   line-height: 1.5;

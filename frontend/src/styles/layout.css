@@ -72,6 +72,9 @@
   display: grid;
   gap: var(--space-3xs);
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .brand-name {
   font: 800 1.15rem/1.1 var(--font-display);
@@ -824,6 +827,7 @@ textarea:focus-visible {
 }
 .empty-state h2 {
   font-size: var(--text-3xl);
+  font-variant-numeric: tabular-nums;
 }
 .meter {
   height: 6px;

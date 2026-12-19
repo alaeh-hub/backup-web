@@ -186,7 +186,7 @@ export function JobDialog({ job, open, onHide: hide, onCancel }: { job: Job; ope
                 transition={{ type: "spring", stiffness: 420, damping: 18 }}
               >
                 {job.state === "done" ? (
-                  <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <svg className="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                     <motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.45, delay: 0.12, ease: "easeOut" }} />
                   </svg>
                 ) : (
