@@ -38,7 +38,7 @@ def agent_stop():
 @bp.post('/api/agent/roots')
 def agent_roots():
     try:
-        network.AGENT.set_roots((request.json or {}).get("roots") or [])
+        network.AGENT.set_roots((request.get_json(silent=True) or {}).get("roots") or [])
     except (ValueError, TypeError) as e:
         return errors.bad(e)
     return jsonify(network.AGENT.status())
@@ -46,7 +46,7 @@ def agent_roots():
 @bp.post('/api/agent/settings')
 def agent_settings():
     try:
-        network.AGENT.set_auto_off((request.json or {}).get("auto_off_hours", 8))
+        network.AGENT.set_auto_off((request.get_json(silent=True) or {}).get("auto_off_hours", 8))
     except (ValueError, TypeError) as e:
         return errors.bad(e)
     return jsonify(network.AGENT.status())
@@ -61,7 +61,7 @@ def agent_pairing():
 
 @bp.post('/api/agent/revoke')
 def agent_revoke():
-    network.AGENT.revoke(str((request.json or {}).get("id") or ""))
+    network.AGENT.revoke(str((request.get_json(silent=True) or {}).get("id") or ""))
     persistence.log("info", "wireless", "A paired PC was removed from this PC's list")
     return jsonify(network.AGENT.status())
 
@@ -78,7 +78,7 @@ def peers_discover():
 
 @bp.post('/api/peers/pair')
 def peers_pair():
-    b = request.json or {}
+    b = request.get_json(silent=True) or {}
     host, code = str(b.get("host") or "").strip(), b.get("code")
     try:
         port = int(b.get("port") or agent_mod.BASE_PORT)
@@ -128,7 +128,7 @@ def peers_roots(pid):
 def peers_sources(pid):
     if not network.PEERS.get(pid):
         return errors.bad("Unknown PC", 404)
-    roots = [str(r) for r in (request.json or {}).get("roots", [])]
+    roots = [str(r) for r in (request.get_json(silent=True) or {}).get("roots", [])]
     keep = [rs for rs in state.SETTINGS.get("remote_sources", []) if rs.get("pc") != pid]
     state.SETTINGS["remote_sources"] = keep + [{"pc": pid, "root": r} for r in dict.fromkeys(roots)]
     persistence.write_json("settings.json", state.SETTINGS)

@@ -29,7 +29,7 @@ def get_settings():
 @bp.post('/api/settings')
 def set_settings():
     try:
-        s = settings.clean_settings(request.json or {})
+        s = settings.clean_settings(request.get_json(silent=True) or {})
     except (ValueError, TypeError) as e:
         return jsonify(error=str(e)), 400
     with state.LOCK:
@@ -41,7 +41,7 @@ def set_settings():
 
 @bp.post('/api/rules/test')
 def rules_test():
-    path = str((request.json or {}).get("path") or "").strip()
+    path = str((request.get_json(silent=True) or {}).get("path") or "").strip()
     if not path or len(path) > 1000:
         return jsonify(error="Type or paste the path of a file or folder."), 400
     return jsonify(explain.explain_skip(path))
@@ -49,7 +49,7 @@ def rules_test():
 @bp.post('/api/destinations/use-new')
 def use_new_drive_route():
     """Accept the drive that is now on a backup location in place of the one remembered there."""
-    d = str((request.json or {}).get("path") or "")
+    d = str((request.get_json(silent=True) or {}).get("path") or "")
     if d not in state.SETTINGS["destinations"]:
         return jsonify(error="That is not one of the backup drives."), 400
     if state.JOB["state"] == "running":
@@ -78,7 +78,7 @@ def set_pc_name():
     """Name this PC (the first time) or rename it. The name is what the app and other PCs show, and the folder this PC
     gets on the backup drive follows it."""
     try:
-        name = filesystem.clean_pc_name((request.json or {}).get("name"))
+        name = filesystem.clean_pc_name((request.get_json(silent=True) or {}).get("name"))
     except ValueError as e:
         return jsonify(error=str(e)), 400
     old = state.PC["name"]
