@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, useStored } from "./api";
 import { ask } from "./Dialog";
+import { done } from "./Done";
 import { Cluster, Group, Panel, Row, Switch } from "./Panel";
 import { PathList } from "./PathList";
 import { Select } from "./Select";
@@ -97,11 +98,11 @@ function Peers({ peers, peersErr, reload, checking }: { peers: Peer[] | null; pe
     setMsg("");
     try {
       const p = await api<Peer>("/api/peers/pair", "POST", { host: host.trim(), port: Number(port) || 5200, code });
-      setMsg(`Paired with ${p.name}. Choose which of its folders to back up.`);
       setCode("");
       setHost("");
       setFound(null);
       await reload();
+      await done({ title: `Paired with ${p.name}`, message: "Next, choose which of its folders to back up.", ok: "Choose folders" });
       chooseFolders(p.id);
     } catch (e) {
       setErr((e as Error).message);

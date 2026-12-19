@@ -60,6 +60,22 @@ export function Download() {
           </figure>
         </section>
 
+        <section className="dlp-shot container" aria-label="The overview screen">
+          <motion.figure {...reveal(0)}>
+            <div className="dlp-shot-scroll" role="region" aria-label="Screenshot, scrolls sideways on a narrow screen" tabIndex={0}>
+              <img
+                src="/static/app-overview.png"
+                alt="The Overview screen after a backup: 23 files, 6.2 MB, everything backed up, with Scan files and Back up now at the top."
+                width={1440}
+                height={780}
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+            <figcaption>The overview after a backup, with sample files.</figcaption>
+          </motion.figure>
+        </section>
+
         <section className="dlp-steps container" aria-labelledby="dlp-how">
           <h2 id="dlp-how">Installing takes a minute</h2>
           <ol>

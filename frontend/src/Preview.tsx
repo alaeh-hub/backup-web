@@ -144,7 +144,7 @@ function Body({ d, zoom, rot }: { d: PreviewInfo; zoom: number; rot: number }) {
   if (d.mode === "video")
     return (
       <div className="pv-center pv-media">
-        <video src={d.raw} controls preload="metadata" onError={() => setBroken(true)} />
+        <video src={d.raw ? `${d.raw}#t=0.1` : d.raw} controls preload="metadata" onError={() => setBroken(true)} />
       </div>
     );
   if (d.mode === "audio")

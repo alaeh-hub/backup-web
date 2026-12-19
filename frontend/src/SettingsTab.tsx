@@ -7,6 +7,7 @@ import { UseDrive } from "./UseDrive";
 import { Select, TimeField } from "./Select";
 import { Density, ThemePref, useAppearance } from "./theme";
 import { Skeleton } from "./ui";
+import { done } from "./Done";
 
 let saves: Promise<unknown> = Promise.resolve(); // saves run one after another, and loading waits for them
 const hookOk = (w: string) => !w.trim() || /^https?:\/\/\S+$/i.test(w.trim());
@@ -198,7 +199,8 @@ export function SettingsTab({ onSaved, appearance }: { onSaved: () => void; appe
     try {
       const text = await (await fetch("/api/diagnostics")).text();
       await navigator.clipboard.writeText(text);
-      show("Diagnostics copied. Paste them into your bug report.");
+      show("Diagnostics copied.");
+      void done({ title: "Diagnostics copied", message: "Paste them into your bug report." });
     } catch {
       show("Could not copy the diagnostics.");
     }
@@ -238,6 +240,7 @@ export function SettingsTab({ onSaved, appearance }: { onSaved: () => void; appe
     try {
       await api("/api/webhook/test", "POST");
       show("Test message sent.");
+      void done({ title: "Test message sent", message: "Check the channel your webhook posts to." });
     } catch (e) {
       show("Test failed: " + (e as Error).message);
     }

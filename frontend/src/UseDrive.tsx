@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "./api";
 import { ask, tell } from "./Dialog";
+import { done } from "./Done";
 
 /** A different drive is on a backup location than the one used before (a new disk, or a reformatted one). */
 export function UseDrive({ path, name, onDone, compact }: { path: string; name?: string; onDone: () => void; compact?: boolean }) {
@@ -18,6 +19,7 @@ export function UseDrive({ path, name, onDone, compact }: { path: string; name?:
     try {
       await api("/api/destinations/use-new", "POST", { path });
       onDone();
+      void done({ title: "Backup drive switched", message: `${path} is your backup drive now. The next backup copies to it; files already on it are kept.` });
     } catch (e) {
       await tell("Could not switch drives: " + (e as Error).message);
     }
