@@ -108,7 +108,12 @@ def organize_job(scope, target):
                     same += 1
                 else:
                     d.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(p, dest)
+                    part = dest.with_name(dest.name + ".part")
+                    try:
+                        shutil.copy2(p, part)
+                        os.replace(part, dest)           # a copy is never visible half written
+                    finally:
+                        part.unlink(missing_ok=True)
                     manifest[str(dest)] = p
                     copied += 1
             except Exception as e:
@@ -118,7 +123,7 @@ def organize_job(scope, target):
             done_b += size
             jobs.job_progress(done_b, message=f"{n} of {len(todo)} files", current=p, files_done=n)
     finally:
-        mf.write_text(json.dumps(manifest), "utf8")
+        persistence.write_atomic(mf, json.dumps(manifest))
         try:
             (target / "organized-index.json").write_text(json.dumps(manifest, indent=1), "utf8")
         except OSError:

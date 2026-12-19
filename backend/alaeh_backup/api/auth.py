@@ -18,13 +18,14 @@ MAX_TOKENS = 50             # oldest sign-ins are dropped beyond this
 
 def issue_token():
     now = time.time()
-    purge(now)
-    t = secrets.token_hex(24)
-    state.TOKENS.add(t)
-    state.TOKEN_AGE[t] = now
-    for old in sorted(state.TOKEN_AGE, key=state.TOKEN_AGE.get)[:max(0, len(state.TOKEN_AGE) - MAX_TOKENS)]:
-        state.TOKENS.discard(old)
-        state.TOKEN_AGE.pop(old, None)
+    with state.LOCK:
+        purge(now)
+        t = secrets.token_hex(24)
+        state.TOKENS.add(t)
+        state.TOKEN_AGE[t] = now
+        for old in sorted(state.TOKEN_AGE, key=state.TOKEN_AGE.get)[:max(0, len(state.TOKEN_AGE) - MAX_TOKENS)]:
+            state.TOKENS.discard(old)
+            state.TOKEN_AGE.pop(old, None)
     return t
 
 def purge(now=None):

@@ -16,7 +16,7 @@ def organize_info():
 
 @bp.post('/api/organize')
 def organize():
-    b = request.json or {}
+    b = request.get_json(silent=True) or {}
     if settings.is_unc(b.get("target") or ""):
         return jsonify(error="Network paths are not allowed. Use a drive letter."), 400
     return jobs.started(jobs.start_job("organize", organize_service.organize_job, b.get("scope", "personal"), b.get("target") or organize_service.default_org_target()))

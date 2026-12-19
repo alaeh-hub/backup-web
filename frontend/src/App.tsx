@@ -1,15 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { api, fmt, Job, Stats, UpdateInfo } from "./api";
 import { Dashboard } from "./Dashboard";
 import { Files } from "./Files";
 import { Review } from "./Review";
-import { Restore } from "./Restore";
-import { Devices } from "./Devices";
-import { Organize } from "./Organize";
-import { Logs } from "./Logs";
-import { Network } from "./Network";
-import { SettingsTab } from "./SettingsTab";
 import { Icon, Page, Pop, reduced } from "./ui";
 import { DialogHost } from "./Dialog";
 import { JobDialog, jobLine, jobPercent } from "./JobDialog";
@@ -20,6 +14,14 @@ import { clearCursor, cursorRow, focusSearch, modalOpen, moveCursor, onControl, 
 import { Notifications } from "./Notifications";
 import { useAppearance } from "./theme";
 import { animate } from "animejs";
+
+// Screens that are not shown at start are loaded when first opened, so the first page appears sooner.
+const Restore = lazy(() => import("./Restore").then(m => ({ default: m.Restore })));
+const Devices = lazy(() => import("./Devices").then(m => ({ default: m.Devices })));
+const Organize = lazy(() => import("./Organize").then(m => ({ default: m.Organize })));
+const Logs = lazy(() => import("./Logs").then(m => ({ default: m.Logs })));
+const Network = lazy(() => import("./Network").then(m => ({ default: m.Network })));
+const SettingsTab = lazy(() => import("./SettingsTab").then(m => ({ default: m.SettingsTab })));
 
 type Tab = "dashboard" | "review" | "selected" | "files" | "restore" | "devices" | "organize" | "logs" | "settings" | "network";
 const tabs: { key: Tab; label: string; icon: string; title: string; hint: string }[] = [
@@ -326,7 +328,7 @@ export default function App() {
                 </motion.p>
               )}
             </AnimatePresence>
-            <Page key={tab}>
+            <Page key={tab}><Suspense fallback={null}>
               {tab === "dashboard" && <Dashboard stats={stats} busy={busy} jobType={job.type} go={goTab} onJob={onJob} />}
               {tab === "review" && <Review onChange={loadStats} tick={tick} />}
               {tab === "selected" && <Review mode="selected" onChange={loadStats} tick={tick} />}
@@ -337,7 +339,7 @@ export default function App() {
               {tab === "logs" && <Logs tick={tick} />}
               {tab === "settings" && <SettingsTab onSaved={loadStats} appearance={appearance} />}
               {tab === "network" && <Network />}
-            </Page>
+            </Suspense></Page>
           </main>
           <footer className="app-foot">
             <span>Last backup <b>{stats?.last_backup ?? "never"}</b></span>

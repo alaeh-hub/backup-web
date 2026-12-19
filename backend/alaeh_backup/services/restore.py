@@ -6,6 +6,7 @@ import os
 import shutil
 import time
 from . import filesystem
+from . import hashing
 from . import jobs
 from . import persistence
 from alaeh_backup import state
@@ -86,6 +87,9 @@ def restore_job(items, target, overwrite, as_of=None):
                     os.utime(part, (time.time(), f["mtime"]))
                 else:
                     shutil.copy2(src, part)
+                want = ((f.get("backed") or {}).get(d) or {}).get("hash")
+                if want and not ver and not as_of and hashing.hash_file(part, False) != want:
+                    raise RuntimeError("the restored file does not match what was backed up (the backup copy may be damaged)")
                 os.replace(part, out)
             finally:
                 part.unlink(missing_ok=True)

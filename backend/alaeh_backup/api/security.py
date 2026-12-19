@@ -31,3 +31,12 @@ def guard():
 
 
 
+
+def add_headers(resp):
+    """Headers that stop the pages from being framed, sniffed or sent to other sites, and keep API answers out of caches."""
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    if request.path.startswith("/api/"):
+        resp.headers.setdefault("Cache-Control", "no-store")
+    return resp

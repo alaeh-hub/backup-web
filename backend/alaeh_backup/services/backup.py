@@ -29,6 +29,9 @@ def copy_hashed(f, part, gz):
             sha.update(chunk)
             o.write(chunk)
             jobs._feed(len(chunk))
+        o.flush()
+        if not gz:
+            os.fsync(o.fileno())             # on disk before it replaces the old copy: a power cut must not leave an empty "backup"
     after = filesystem.src_stat(f)
     if (after.st_size, after.st_mtime) != (before.st_size, before.st_mtime) or (before.st_size, before.st_mtime) != (f["size"], f["mtime"]):
         raise RuntimeError("the file changed while it was being backed up; it will be tried again on the next backup")
