@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { aboutTime, fmt, Job, secondsLeft } from "./api";
 import { CountUp, Icon } from "./ui";
 import { leaving } from "./keys";
+import type { DoneFact, DoneOpts } from "./Done";
 
 const RUNNING: Record<string, string> = { backup: "Backing up", scan: "Scanning", verify: "Checking the copies", restore: "Restoring", organize: "Organizing" };
 const FINISHED: Record<string, string> = { backup: "Backup finished", scan: "Scan finished", verify: "Check finished", restore: "Restore finished", organize: "Organizing finished" };
@@ -43,6 +44,20 @@ function Chatter({ type }: { type: string }) {
 const title = (j: Job) =>
   j.state === "running" ? (RUNNING[j.type] ?? "Working") : j.state === "done" ? (FINISHED[j.type] ?? "Finished") : j.state === "cancelled" ? "Stopped" : "Something went wrong";
 const fileCount = (n: number) => `${n.toLocaleString()} ${n === 1 ? "file" : "files"}`;
+
+/** The finished-result dialog for a job that ended well: its title, message and what it did. */
+export function jobDoneOpts(j: Job): DoneOpts {
+  const s = j.summary,
+    took = j.started && j.finished ? Math.max(1, Math.round(j.finished - j.started)) : null;
+  const facts: DoneFact[] = [];
+  if (s) {
+    facts.push({ label: "Copied", value: fileCount(s.copied) }, { label: "Written", value: fmt(s.bytes) });
+    if (s.unchanged) facts.push({ label: "Already safe", value: fileCount(s.unchanged) });
+    if (s.failed) facts.push({ label: "Failed", value: fileCount(s.failed) });
+  }
+  if (took) facts.push({ label: "Took", value: took < 60 ? `${took} seconds` : aboutTime(took).replace(/^about /, "") });
+  return { title: FINISHED[j.type] ?? "Finished", message: j.message, facts };
+}
 
 /** The share of the job done, 0 to 100, or null when nobody can know yet (a first scan, a step with no size). */
 export function jobPercent(j: Job): number | null {

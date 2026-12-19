@@ -63,3 +63,21 @@ describe("smart search", () => {
     expect(matches(parse(""), "anything")).toBe(true);
   });
 });
+
+describe("jobDoneOpts", () => {
+  it("builds the finished dialog from a job summary", async () => {
+    const { jobDoneOpts } = await import("./JobDialog");
+    const job = {
+      state: "done",
+      type: "backup",
+      message: "Backup (manual): 3 copied",
+      started: 100,
+      finished: 142,
+      summary: { copied: 3, failed: 1, unchanged: 0, bytes: 2_500_000, seconds: 40 },
+    } as never;
+    const o = jobDoneOpts(job);
+    expect(o.title).toBe("Backup finished");
+    expect(o.facts?.map((f) => f.label)).toEqual(["Copied", "Written", "Failed", "Took"]);
+    expect(o.facts?.find((f) => f.label === "Took")?.value).toBe("42 seconds");
+  });
+});

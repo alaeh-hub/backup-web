@@ -216,6 +216,8 @@ tab to get the files as a downloadable artifact. See `docs/AGENTS.md` for the ru
 Continuous integration (`.github/workflows/ci.yml`) runs the backend tests on Linux and Windows, and the
 frontend lint, formatting check, unit tests, type check, build and a dependency audit, on every push to `main` and every pull request.
 
+When a task you started finishes in the background, or you pair a PC, switch backup drives, rename this PC, apply a quick pick, test the webhook or copy diagnostics, a small **Done** dialog (`frontend/src/Done.tsx`) says it is finished. Call `done({ title, message, facts })` to add one.
+
 In Settings, **Copy diagnostics** puts the version, counts and recent warnings on the clipboard for a bug report; paths are shortened and the webhook address is never included.
 
 ## Not included

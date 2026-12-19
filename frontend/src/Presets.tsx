@@ -1,3 +1,4 @@
+import { done } from "./Done";
 import { useEffect, useState } from "react";
 import { api, Preset } from "./api";
 
@@ -33,7 +34,7 @@ export function Presets({ onApplied }: { onApplied: () => void }) {
     if (!pending) return;
     try {
       const r = await api<Result>("/api/presets/apply", "POST", body(pending.key, false));
-      setMsg("Done. " + r.message);
+      void done({ title: "Quick pick applied", message: r.message });
       setPending(null);
       onApplied();
     } catch (e) {

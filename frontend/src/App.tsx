@@ -6,7 +6,8 @@ import { Files } from "./Files";
 import { Review } from "./Review";
 import { Icon, Page, Pop, reduced } from "./ui";
 import { DialogHost } from "./Dialog";
-import { JobDialog, jobLine, jobPercent } from "./JobDialog";
+import { done, DoneHost } from "./Done";
+import { JobDialog, jobDoneOpts, jobLine, jobPercent } from "./JobDialog";
 import { NamePc, namedMessage, NameResult } from "./NamePc";
 import { PreviewHost } from "./Preview";
 import { ShortcutsHost, openShortcuts } from "./Shortcuts";
@@ -102,6 +103,9 @@ export default function App() {
   const [named, setNamed] = useState(false); // the name was just saved: hide the first-run dialog before the next stats arrive
   const [renaming, setRenaming] = useState(false);
   const [jobOpen, setJobOpen] = useState(false); // the progress window
+  const jobOpenRef = useRef(false);
+  jobOpenRef.current = jobOpen;
+  const ownJob = useRef(false); // the running job was started from this window
   useEffect(() => {
     const open = () => setRenaming(true);
     window.addEventListener("rename-pc", open);
@@ -198,9 +202,14 @@ export default function App() {
     const fresh = job.started !== last.started;
     // A job someone started here opens the progress window.
     if (fresh && (mine.current || (!modalOpen() && !typingIn(document.activeElement)))) setJobOpen(true);
-    if (fresh) mine.current = false;
+    if (fresh) {
+      ownJob.current = mine.current;
+      mine.current = false;
+    }
     if (job.state !== "running" && job.finished && job.finished !== last.finished) {
       setMsg(job.message);
+      if (job.state === "done" && ownJob.current && !jobOpenRef.current) void done(jobDoneOpts(job)); // it ran in the background: say it is finished
+      ownJob.current = false;
       loadStats();
       setTick((t) => t + 1);
     }
@@ -398,6 +407,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <DialogHost />
+      <DoneHost />
       <JobDialog job={job} open={jobOpen && job.state !== "idle"} onHide={() => setJobOpen(false)} onCancel={() => api("/api/job/cancel", "POST")} />
       <AnimatePresence>
         {(firstRun || renaming) && stats && (
@@ -408,7 +418,7 @@ export default function App() {
             drive={stats.destinations[0]?.path}
             onCancel={() => setRenaming(false)}
             onDone={(r: NameResult) => {
-              setMsg(namedMessage(r, firstRun));
+              void done({ title: firstRun ? "Welcome" : "PC renamed", message: namedMessage(r, firstRun) });
               setNamed(true);
               setRenaming(false);
               loadStats();
